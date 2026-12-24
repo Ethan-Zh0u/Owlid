@@ -45,7 +45,7 @@ Fan control is intentionally hidden when Owlid cannot identify supported fan har
 
 ## Install
 
-Download the latest build from [Releases](https://github.com/Ethan-Zh0u/Owlid/releases). If no release is listed yet, build Owlid from source.
+Download the latest build from [Releases](https://github.com/Ethan-Zh0u/Owlid/releases), or build Owlid from source.
 
 Owlid is a native Swift and AppKit application. It requires Xcode Command Line Tools, macOS 13 or later, and an Apple silicon Mac.
 
