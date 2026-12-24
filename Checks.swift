@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-#if MOCK_HARDWARE
+#if MOCK_HARDWARE || MOCK_AIR
 var simulate = true
 #else
 var simulate = false
@@ -277,27 +277,43 @@ func runChecks(_ app: AppDelegate) {
   print("PASS display hold / external / offline / unknown / failed dim / restore / pmset")
   print("PASS closed-lid wake remains available independently of fan capability")
   print("PASS avatar grids / icon / simulated display dim and restore")
+  precondition(owlWordmarkImage(compact: false) != nil)
+  func submenu(_ title: String) -> NSMenu {
+    app.displayItem.submenu!.items.first { $0.title == title }!.submenu!
+  }
+  func chooseDisplay(_ display: BarDisplay) {
+    let m = submenu(L("Menu bar content"))
+    let idx = m.items.firstIndex { ($0.representedObject as? String) == display.rawValue }!
+    m.performActionForItem(at: idx)
+    precondition(BarChoice.load().display == display)
+  }
   if !fanControlAvailable {
-    precondition(app.displayItem.menu == nil && c.lastFans.isEmpty)
-    print("PASS unsupported")
+    precondition(c.lastFans.isEmpty)
+    precondition(BarDisplay.options(fanAvailable: false) == [.temperature, .owlid])
+    precondition(app.statusItem.button?.image != nil)
+    chooseDisplay(.owlid)
+    precondition(app.statusItem.button?.title == "")
+    chooseDisplay(.temperature)
+    precondition(app.statusItem.button?.title == "65.0°C")
+    print("PASS Air/Neo read-only temperature and wordmark modes")
     exit(0)
   }
   precondition(!c.enabled && !c.lastFans.isEmpty && c.thermal.read("cpu") != nil)
   print(
     simulate ? "mock" : "live", c.catalog.count, app.statusItem.button!.title, c.lastFans.map(\.rpm), c.conflict,
     c.lidClosed())
-  func choose(_ menu: Int, _ key: String) {
-    let m = app.displayItem.submenu!.items[menu].submenu!
+  func choose(_ title: String, _ key: String) {
+    let m = submenu(title)
     let idx = m.items.firstIndex { ($0.representedObject as? String) == key }!
     m.performActionForItem(at: idx)
     let saved = BarChoice.load()
-    precondition((menu == 0 ? saved.sensor : saved.fan) == key)
+    precondition((title == L("Temperature source") ? saved.sensor : saved.fan) == key)
     print(key, app.statusItem.button!.title)
   }
-  choose(0, "mean")
-  if c.catalog.contains("gpu") { choose(0, "gpu") }
+  choose(L("Temperature source"), "mean")
+  if c.catalog.contains("gpu") { choose(L("Temperature source"), "gpu") }
   if c.catalog.contains("TB0T") {
-    let battery = app.displayItem.submenu!.items[0].submenu!.items.compactMap { $0.submenu }.first {
+    let battery = submenu(L("Temperature source")).items.compactMap { $0.submenu }.first {
       m in m.items.contains { ($0.representedObject as? String) == "TB0T" }
     }!
     battery.performActionForItem(
@@ -306,16 +322,23 @@ func runChecks(_ app: AppDelegate) {
     precondition(c.sensorKeys.first == "cpu")
     print("PASS battery displayed separately")
   }
-  choose(1, "0")
+  choose(L("Fan speed"), "0")
   if c.lastFans.count == 2 {
-    choose(1, "1")
-    choose(1, "both")
+    choose(L("Fan speed"), "1")
+    choose(L("Fan speed"), "both")
   }
-  choose(0, "off")
-  choose(1, "off")
+  choose(L("Temperature source"), "off")
+  choose(L("Fan speed"), "off")
   precondition(app.statusItem.button?.image != nil)
-  choose(0, "cpu")
-  choose(1, "fast")
+  choose(L("Temperature source"), "cpu")
+  choose(L("Fan speed"), "fast")
+  chooseDisplay(.temperature)
+  precondition(app.statusItem.button?.title == c.bar.title(c.thermal, c.lastFans, fanAvailable: true))
+  chooseDisplay(.fanSpeed)
+  precondition(app.statusItem.button?.title == c.bar.title(c.thermal, c.lastFans, fanAvailable: true))
+  chooseDisplay(.owlid)
+  precondition(app.statusItem.button?.title == "")
+  chooseDisplay(.readings)
   if let data = app.statusItem.button?.image?.tiffRepresentation,
     let rep = NSBitmapImageRep(data: data)
   {

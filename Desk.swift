@@ -89,7 +89,7 @@ struct Desk:View {
    HStack(spacing:0){
      VStack(alignment:.leading,spacing:0){
        BrandHeader()
-       ForEach(Page.allCases.filter{fanControlAvailable || $0 == .home || $0 == .general}){page in
+       ForEach(Page.allCases.filter{fanControlAvailable || $0 == .home || $0 == .display || $0 == .general}){page in
          if page == .display {Divider().padding(.horizontal,10).padding(.vertical,11)}
          Button{m.page=page}label:{
            HStack(spacing:10){
@@ -217,13 +217,13 @@ struct SensorSelect:View{
  var menuWidth:CGFloat=183
  var set:(String)->Void
  var body:some View{
-   let groups=Dictionary(grouping:keys.filter{$0.hasPrefix("T")},by:{String($0.prefix(2))})
+  let groups=Dictionary(grouping:keys.filter{$0.hasPrefix("T")},by:{String($0.prefix(2)).lowercased()})
    Menu(Thermal.label(current)){
      if canHide{entry("off")}
      ForEach(keys.filter{!$0.hasPrefix("T")},id:\.self){key in entry(key)}
      Divider()
      ForEach(groups.keys.sorted(),id:\.self){group in
-      Menu(L(["Tp":"Performance cores","Te":"Efficiency cores","Tg":"GPU","TB":"Battery"][group] ?? "Other · "+group)){
+      Menu(L(["tp":"Performance cores","te":"Efficiency cores","tg":"GPU","tb":"Battery"][group] ?? "Other · "+group)){
          ForEach(groups[group] ?? [],id:\.self){key in entry(key)}
        }
      }
@@ -236,59 +236,84 @@ struct SensorSelect:View{
 struct DisplayPage:View{
  @EnvironmentObject var m:EditorModel
  var body:some View{
-  if fanControlAvailable {
+  let currentDisplay = m.bar.effectiveDisplay(fanAvailable:fanControlAvailable)
    ScrollView{
     VStack(alignment:.leading,spacing:14){
      Surface{
-       ZStack{
-
-         HStack(spacing:15){
-          Text(L("Menu bar preview")).font(.system(size:13,weight:.medium))
-          Spacer()
-          HStack(spacing:15){
-           if !m.barTitle.isEmpty,let image=barImage(m.barTitle,compact:false){
-             Image(nsImage:image).renderingMode(.template)
-           }else{Image(systemName:m.lid==true ? "sun.max.fill":"laptopcomputer")}
-           Image(systemName:"wifi");Image(systemName:"battery.75")
-           Text(Date(),style:.time).fontWeight(.medium)
-          }.padding(.horizontal,15).frame(height:38).background(.regularMaterial,in:Capsule()).overlay(Capsule().stroke(Color.rule))
-         }.padding(18)
-       }
+       let preview = m.bar.effectiveDisplay(fanAvailable: fanControlAvailable) == .owlid || m.barTitle.isEmpty
+         ? owlWordmarkImage(compact:false)
+         : barImage(m.barTitle,compact:false)
+       HStack(spacing:15){
+        Text(L("Menu bar preview")).font(.system(size:13,weight:.medium))
+        Spacer()
+        HStack(spacing:15){
+         if let image=preview { Image(nsImage:image).renderingMode(.template) }
+         Image(systemName:"wifi");Image(systemName:"battery.75")
+         Text(Date(),style:.time).fontWeight(.medium)
+        }.padding(.horizontal,15).frame(height:38).background(.regularMaterial,in:Capsule()).overlay(Capsule().stroke(Color.rule))
+       }.padding(18)
      }
      Sub(L("Displayed content"))
      Surface{
-       Row("thermometer.medium",L("Temperature source")){
-         SensorSelect(keys:m.sensors,current:m.bar.sensor,canHide:true){s in m.change{$0.sensor=s}}
+       Row("menubar.rectangle",L("Menu bar content"),L("Choose what appears beside the menu bar icons.")){
+         Picker(L("Menu bar content"),selection:Binding(get:{currentDisplay},set:{value in
+           m.change{
+             $0.display=value
+             if value == .temperature && $0.sensor == "off" {$0.sensor="cpu"}
+             if value == .fanSpeed && $0.fan == "off" {$0.fan="fast"}
+           }
+         })){
+           ForEach(BarDisplay.options(fanAvailable:fanControlAvailable),id:\.self){display in
+             Text(display.label()).tag(display)
+           }
+         }.labelsHidden().frame(width:205)
        }
-       Line()
-       Row("fan",L("Fan speed")){
-         Picker(L("Fan speed"),selection:Binding(get:{m.bar.fan},set:{s in m.change{$0.fan=s}})){
-           Text(L("Hide fan speed")).tag("off")
-           ForEach(m.readings,id:\.id){f in Text(fanLabel(f.id,m.readings.count)).tag(String(f.id))}
-           if m.readings.count>1 {Text(L("Show both fans")).tag("both")}
-           Text(L("Highest current speed")).tag("fast")
-         }.labelsHidden().frame(width:183)
+       if currentDisplay != .owlid {
+         Line()
+         if currentDisplay == .temperature || currentDisplay == .readings {
+           Row("thermometer.medium",L("Temperature source")){
+             if m.sensors.isEmpty {
+               Text(L("Temperature source unavailable")).foregroundStyle(Color.softInk)
+             } else {
+               SensorSelect(keys:m.sensors,current:m.bar.sensor,canHide:currentDisplay == .readings){s in m.change{$0.sensor=s}}
+             }
+           }
+         }
+         if fanControlAvailable && (currentDisplay == .fanSpeed || currentDisplay == .readings) {
+           Line()
+           Row("fan",L("Fan speed")){
+             Picker(L("Fan speed"),selection:Binding(get:{m.bar.fan},set:{s in m.change{$0.fan=s}})){
+               Text(L("Hide fan speed")).tag("off")
+               ForEach(m.readings,id:\.id){f in Text(fanLabel(f.id,m.readings.count)).tag(String(f.id))}
+               if m.readings.count>1 {Text(L("Show both fans")).tag("both")}
+               Text(L("Highest current speed")).tag("fast")
+             }.labelsHidden().frame(width:183)
+           }
+         }
        }
      }
-     Sub(L("Units"))
-     Surface{
-       Row("ruler",L("Show menu bar units"),L("Turning this off hides units beside the numbers.")){
-         Flip(L("Show menu bar units"),m.bar.units){on in m.change{$0.units=on}}
+     if currentDisplay != .owlid {
+       Sub(L("Units"))
+       Surface{
+         Row("ruler",L("Show menu bar units"),L("Turning this off hides units beside the numbers.")){
+           Flip(L("Show menu bar units"),m.bar.units){on in m.change{$0.units=on}}
+         }
+         Line()
+         Row("thermometer",L("Temperature unit")){
+           Picker(L("Temperature unit"),selection:Binding(get:{m.scale},set:{unit in m.change{$0.scale=unit}})){
+             ForEach(Scale.allCases,id:\.self){s in Text(s.label).tag(s)}
+           }.pickerStyle(.segmented).frame(width:193).labelsHidden()
+         }
+         if fanControlAvailable {
+           Line()
+           Row("gauge.medium",L("Speed unit")){Text(L("RPM")).foregroundStyle(Color.softInk)}
+         }
        }
-       Line()
-       Row("thermometer",L("Temperature unit")){
-         Picker(L("Temperature unit"),selection:Binding(get:{m.scale},set:{unit in m.change{$0.scale=unit}})){
-           ForEach(Scale.allCases,id:\.self){s in Text(s.label).tag(s)}
-         }.pickerStyle(.segmented).frame(width:193).labelsHidden()
-       }
-       Line()
-       Row("gauge.medium",L("Speed unit")){Text(L("RPM")).foregroundStyle(Color.softInk)}
+       Text(L("The temperature unit is also used in the curve editor. Changing the menu bar sensor does not change the control source."))
+          .foregroundStyle(Color.softInk).font(.callout).padding(.leading,4)
      }
-     Text(L("The temperature unit is also used in the curve editor. Changing the menu bar sensor does not change the control source."))
-        .foregroundStyle(Color.softInk).font(.callout).padding(.leading,4)
     }
    }
-  }
  }
 }
 struct General:View{

@@ -29,7 +29,7 @@ Owlid keeps an Apple silicon MacBook useful with the lid closed. On supported Ma
 - Drag-to-edit temperature curves and fixed-speed control
 - CPU, GPU, or individual sensor as the control source
 - Automatic saving, validation, undo, and recovery when fan state changes
-- Menu bar readings for temperature and fan speed
+- Menu bar display choices for temperature, fan speed, or the Owlid wordmark
 - English and Simplified Chinese interface
 - Touch ID support through the native macOS authorization dialog when available
 
@@ -45,7 +45,7 @@ Owlid keeps an Apple silicon MacBook useful with the lid closed. On supported Ma
 | MacBook Air | Available | Not exposed |
 | MacBook Neo | Available | Not exposed |
 
-Fan control is intentionally hidden when Owlid cannot identify supported fan hardware. This keeps the same closed-lid features available without presenting controls that cannot work.
+Fan control is intentionally hidden when Owlid cannot identify supported fan hardware. Air and Neo still offer read-only temperature monitoring and the Owlid wordmark in the menu bar. Pro models can choose the combined temperature and fan-speed display, either reading alone, or the Owlid wordmark.
 
 ## Install
 

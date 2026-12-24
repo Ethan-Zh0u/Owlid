@@ -356,9 +356,10 @@ struct CompactView:View {
  }
  var speed:String{
    var b=m.bar
+   b.display = .fanSpeed
    b.sensor="off";b.units=true
    if b.fan=="off"{b.fan="fast"}
-   return b.title(m.thermal,m.readings)
+   return b.title(m.thermal,m.readings,fanAvailable:true)
  }
  func line(_ icon:String,_ title:String,_ value:Bool,_ action:@escaping (Bool)->Void)->some View{
      HStack(spacing:10){

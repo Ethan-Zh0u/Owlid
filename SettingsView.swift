@@ -204,7 +204,7 @@ final class EditorModel: ObservableObject {
     language=next
     app.updateUI()
   }
-  var barTitle:String{bar.title(thermal,readings)}
+  var barTitle:String{bar.title(thermal,readings,fanAvailable:fanControlAvailable)}
   var signature:String {
     guard let f=draft else{return ""}
     let parts=[f.mode,f.mode=="fixed" ? f.rpm:"",f.sensor]+f.nodes.map { n in

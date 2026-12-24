@@ -41,7 +41,9 @@ struct HardwareProfile: Equatable {
   }
 
   static func detect() -> Self {
-    #if CHECKS && MOCK_HARDWARE
+    #if CHECKS && MOCK_AIR
+      return Self(machineName: "MacBook Air", modelIdentifier: "MacBookAir10,1")
+    #elseif CHECKS && MOCK_HARDWARE
       return Self(machineName: "MacBook Pro", modelIdentifier: "MacBookPro18,3")
     #elseif arch(arm64)
       let process = Process()
@@ -93,9 +95,14 @@ func temperatures(_ text: String) -> [String: Double] {
 struct Thermal {
   let values: [String: Double]
   var cpu: [Double] {
-    values.compactMap { k, v in (k.hasPrefix("Tp") || k.hasPrefix("Te")) && v >= 10 ? v : nil }
+    values.compactMap { k, v in
+      let key = k.lowercased()
+      return (key.hasPrefix("tp") || key.hasPrefix("te")) && v >= 10 ? v : nil
+    }
   }
-  var gpu: [Double] { values.compactMap { k, v in k.hasPrefix("Tg") && v >= 10 ? v : nil } }
+  var gpu: [Double] {
+    values.compactMap { k, v in k.lowercased().hasPrefix("tg") && v >= 10 ? v : nil }
+  }
   func read(_ key: String) -> Double? {
     switch key {
     case "cpu": return cpu.max()
@@ -113,8 +120,12 @@ struct Thermal {
     case "gpu": return L("GPU maximum")
     case "off": return L("Hide temperature")
     default:
-      let group = ["Tp": L("CPU performance cores"), "Te": L("CPU efficiency cores"), "Tg": L("GPU"), "TB": L("Battery")][
-        String(key.prefix(2))]
+      let group = [
+        "tp": L("CPU performance cores"),
+        "te": L("CPU efficiency cores"),
+        "tg": L("GPU"),
+        "tb": L("Battery")
+      ][String(key.prefix(2)).lowercased()]
       return group.map { "\($0) · \(key)" } ?? (L("Other · ") + String(key.prefix(2)))
     }
   }
@@ -126,6 +137,26 @@ struct Thermal {
 func presetLabel(_ key:String)->String {
   let label = ["balanced":"Balanced (Recommended)","silent":"Silent","performance":"Performance","full-blast":"Full speed"][key] ?? key
   return L(label)
+}
+
+enum BarDisplay: String, Codable, CaseIterable, Hashable {
+  case readings
+  case temperature
+  case fanSpeed
+  case owlid
+
+  static func options(fanAvailable: Bool) -> [BarDisplay] {
+    fanAvailable ? [.readings, .temperature, .fanSpeed, .owlid] : [.temperature, .owlid]
+  }
+
+  func label() -> String {
+    switch self {
+    case .readings: return L("Temperature and fan speed")
+    case .temperature: return L("Temperature only")
+    case .fanSpeed: return L("Fan speed only")
+    case .owlid: return L("Owlid wordmark")
+    }
+  }
 }
 
 /// Explain both lid states in the same order everywhere in the UI.
@@ -155,6 +186,7 @@ enum Scale:String, Codable, CaseIterable {
 struct BarChoice: Codable, Equatable {
   var scale:Scale = .celsius
   var units=true
+  var display: BarDisplay = .readings
   init(){}
   init(from decoder:Decoder) throws {
     let c=try decoder.container(keyedBy:CodingKeys.self)
@@ -162,6 +194,7 @@ struct BarChoice: Codable, Equatable {
     fan=try c.decodeIfPresent(String.self,forKey:.fan) ?? "fast"
     scale=try c.decodeIfPresent(Scale.self,forKey:.scale) ?? .celsius
     units=try c.decodeIfPresent(Bool.self,forKey:.units) ?? true
+    display=try c.decodeIfPresent(BarDisplay.self,forKey:.display) ?? .readings
   }
   var sensor = "cpu"
   var fan = "fast"
@@ -172,23 +205,46 @@ struct BarChoice: Codable, Equatable {
     else { return Self() }
     return choice
   }
-  func save() throws { try JSONEncoder().encode(self).write(to: Self.url, options: .atomic) }
-  func title(_ t: Thermal, _ fans: [FanInfo]) -> String {
+  func save() throws {
+    try FileManager.default.createDirectory(
+      at: Self.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try JSONEncoder().encode(self).write(to: Self.url, options: .atomic)
+  }
+  func effectiveDisplay(fanAvailable: Bool) -> BarDisplay {
+    if fanAvailable { return display }
+    return display == .owlid ? .owlid : .temperature
+  }
+  func title(_ t: Thermal, _ fans: [FanInfo], fanAvailable: Bool) -> String {
+    switch effectiveDisplay(fanAvailable: fanAvailable) {
+    case .owlid:
+      return ""
+    case .temperature:
+      let key = sensor == "off" ? "cpu" : sensor
+      return scale.text(t.read(key), units: units)
+    case .fanSpeed:
+      return fanText(fans, selected: fan == "off" ? "fast" : fan)
+    case .readings:
+      return readingsText(t, fans)
+    }
+  }
+  private func readingsText(_ t: Thermal, _ fans: [FanInfo]) -> String {
     var items = [String]()
     if sensor != "off" {
       items.append(scale.text(t.read(sensor), units:units))
     }
+    if fan != "off" { items.append(fanText(fans, selected: fan)) }
+    return items.joined(separator: "\n")
+  }
+  private func fanText(_ fans: [FanInfo], selected: String) -> String {
     func rpm(_ id: Int) -> String {
       fans.first(where: { $0.id == id }).map { String(Int($0.rpm)) } ?? "—"
     }
     let suffix=units ? " RPM" : ""
-    switch fan {
-    case "off": break
-    case "both": items.append("\(L("Left"))\(rpm(0)) \(L("Right"))\(rpm(1))" + suffix)
-    case "fast": items.append((fans.map(\.rpm).max().map { String(Int($0)) } ?? "—") + suffix)
-    default: items.append(rpm(Int(fan) ?? -1) + suffix)
+    switch selected {
+    case "both": return "\(L("Left"))\(rpm(0)) \(L("Right"))\(rpm(1))" + suffix
+    case "fast": return (fans.map(\.rpm).max().map { String(Int($0)) } ?? "—") + suffix
+    default: return rpm(Int(selected) ?? -1) + suffix
     }
-    return items.joined(separator: "\n")
   }
 }
 
@@ -196,8 +252,21 @@ extension AppDelegate {
   func buildDisplayMenu() {
     let c = controller
     let menu = NSMenu()
-    let keys = c.catalog.filter { $0.first == "T" && $0.utf8.count == 4 }
-    let readings = Thermal(values: temperatures(runSMC(["-sample"] + keys) ?? ""))
+    func sub(_ dest: NSMenu, _ name: String) -> NSMenu {
+      let child = NSMenu()
+      dest.addItem(withTitle: name, action: nil, keyEquivalent: "").submenu = child
+      return child
+    }
+    let content = sub(menu, L("Menu bar content"))
+    let currentDisplay = c.bar.effectiveDisplay(fanAvailable: fanControlAvailable)
+    for display in BarDisplay.options(fanAvailable: fanControlAvailable) {
+      let item = content.addItem(
+        withTitle: display.label(), action: #selector(selectDisplay(_:)), keyEquivalent: "")
+      item.target = self
+      item.representedObject = display.rawValue
+      item.state = display == currentDisplay ? .on : .off
+    }
+    let readings = c.thermal
     func sensorTitle(_ key: String) -> String {
       Thermal.label(key) + "   " + c.bar.scale.text(readings.read(key))
     }
@@ -209,11 +278,6 @@ extension AppDelegate {
       item.representedObject = key
       item.state = (isTemp ? c.bar.sensor : c.bar.fan) == key ? .on : .off
     }
-    func sub(_ dest: NSMenu, _ name: String) -> NSMenu {
-      let child = NSMenu()
-      dest.addItem(withTitle: name, action: nil, keyEquivalent: "").submenu = child
-      return child
-    }
     let temps = sub(menu, L("Temperature source"))
     option(temps, L("Hide temperature"), "off", true)
     for key in ["cpu", "mean", "gpu"] where c.catalog.contains(key) {
@@ -222,22 +286,24 @@ extension AppDelegate {
     var groups = [String: NSMenu]()
     for key in c.catalog where key.utf8.count == 4 && key.first == "T" {
       let group =
-        ["Tp": "Performance cores", "Te": "Efficiency cores", "Tg": "GPU", "TB": "Battery"][String(key.prefix(2))]
+        ["tp": L("Performance cores"), "te": L("Efficiency cores"), "tg": L("GPU"), "tb": L("Battery")][String(key.prefix(2)).lowercased()]
         ?? L("Other · ") + String(key.prefix(2))
       if groups[group] == nil { groups[group] = sub(temps, group) }
       let m = groups[group]!
       if key == c.bar.sensor { m.supermenu?.items.first(where: { $0.submenu === m })?.state = .on }
       option(m, sensorTitle(key), key, true)
     }
-    let f = sub(menu, L("Fan speed"))
-    option(f, L("Hide fan speed"), "off", false)
-    for info in c.lastFans {
-      option(
-        f, fanLabel(info.id, c.lastFans.count) + "   " + String(Int(info.rpm)) + " RPM",
-        String(info.id), false)
+    if fanControlAvailable {
+      let f = sub(menu, L("Fan speed"))
+      option(f, L("Hide fan speed"), "off", false)
+      for info in c.lastFans {
+        option(
+          f, fanLabel(info.id, c.lastFans.count) + "   " + String(Int(info.rpm)) + " RPM",
+          String(info.id), false)
+      }
+      if c.lastFans.count == 2 { option(f, L("Show both fans"), "both", false) }
+      option(f, L("Highest current speed"), "fast", false)
     }
-    if c.lastFans.count == 2 { option(f, L("Show both fans"), "both", false) }
-    option(f, L("Highest current speed"), "fast", false)
     menu.addItem(.separator())
     let units=menu.addItem(withTitle:L("Show units"),action:#selector(changeUnits(_:)),keyEquivalent:"")
     units.target=self
@@ -264,6 +330,16 @@ extension AppDelegate {
     guard let key = sender.representedObject as? String else { return }
     var next = controller.bar
     if sender.tag == 1 { next.sensor = key } else { next.fan = key }
+    commitBar(next)
+  }
+  @objc func selectDisplay(_ sender: NSMenuItem) {
+    guard let raw = sender.representedObject as? String,
+      let display = BarDisplay(rawValue: raw)
+    else { return }
+    var next = controller.bar
+    next.display = display
+    if display == .temperature && next.sensor == "off" { next.sensor = "cpu" }
+    if display == .fanSpeed && next.fan == "off" { next.fan = "fast" }
     commitBar(next)
   }
   @objc func changeUnits(_ sender:NSMenuItem) {
@@ -307,5 +383,29 @@ func barImage(_ text: String, compact: Bool) -> NSImage? {
   }
   image.isTemplate = true
   image.accessibilityDescription = text
+  return image
+}
+
+func owlWordmarkImage(compact: Bool) -> NSImage? {
+  let fontSize: CGFloat = compact ? 10.5 : 12.5
+  let font = NSFont(name: "Georgia-BoldItalic", size: fontSize)
+    ?? NSFont.systemFont(ofSize: fontSize, weight: .semibold)
+  let text = "Owlid" as NSString
+  let attributes: [NSAttributedString.Key: Any] = [
+    .font: font,
+    .foregroundColor: NSColor.black,
+    .kern: -1.15 * fontSize / 26
+  ]
+  let measured = text.size(withAttributes: attributes)
+  let height = min(26, NSStatusBar.system.thickness)
+  let image = NSImage(
+    size: NSSize(width: ceil(measured.width) + 3, height: height), flipped: false
+  ) { rect in
+    let y = (rect.height - measured.height) / 2
+    text.draw(at: NSPoint(x: 1, y: y.rounded()), withAttributes: attributes)
+    return true
+  }
+  image.isTemplate = true
+  image.accessibilityDescription = L("Owlid wordmark")
   return image
 }

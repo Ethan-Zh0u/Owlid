@@ -32,7 +32,9 @@ let privilegedSMCPath = "/Library/PrivilegedHelperTools/io.github.gmaxio.fancont
 
 let bundledSMC = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent(
   "smc")
-var readableSMCPath: String? { fanControlAvailable ? bundledSMC?.path : nil }
+// Temperature reads are safe on all supported MacBook models. Fan writes stay
+// restricted to the MacBook Pro family through writableSMCPath below.
+var readableSMCPath: String? { bundledSMC?.path }
 
 func isSetuidRoot(_ path: String) -> Bool {
   guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
@@ -144,8 +146,8 @@ func executeSMC(_ args: [String]) -> SMCExecution? {
     if simulate { return fakeSMC(args) }
     precondition(args.first != "-w")
   #endif
-  guard fanControlAvailable else { return nil }
   let isWrite = args.first == "-w"
+  guard !isWrite || fanControlAvailable else { return nil }
   guard let executable = isWrite ? writableSMCPath : readableSMCPath else { return nil }
   return runBounded(executable,args,timeout:args.first == "-temps" ? 4 : 1.5)
 }
@@ -490,16 +492,29 @@ class Controller {
   var activity: NSObjectProtocol?
   var sensorKeys: [String] = []
   func discover() {
-    guard fanControlAvailable else { return }
     let all = Thermal(values: temperatures(runSMC(["-temps"]) ?? ""))
     catalog = all.choices
 
   }
   func sample() {
-    guard fanControlAvailable else { return }
+    guard readableSMCPath != nil else {
+      lastFans = []
+      expectedFanCount = nil
+      thermal = Thermal(values: [:])
+      return
+    }
+    if !fanControlAvailable {
+      lastFans = []
+      expectedFanCount = nil
+      thermal = Thermal(values: temperatures(runSMC(["-temps"]) ?? ""))
+      return
+    }
     let keys = Set(
       sensorKeys + [bar.sensor]
-        + catalog.filter { $0.hasPrefix("Tp") || $0.hasPrefix("Te") || $0.hasPrefix("Tg") })
+        + catalog.filter {
+          let key = $0.lowercased()
+          return key.hasPrefix("tp") || key.hasPrefix("te") || key.hasPrefix("tg")
+        })
     let out =
       runSMC(["-sample"] + keys.filter { $0.first == "T" && $0.utf8.count == 4 }.sorted()) ?? ""
     lastFans = readFans(out)
@@ -675,7 +690,13 @@ class Controller {
   }
 
   func tick() {
-    guard fanControlAvailable, !updatingFans else { return }
+    guard !updatingFans else { return }
+    if !fanControlAvailable {
+      updatingFans = true
+      defer { updatingFans = false; onSample?() }
+      sample()
+      return
+    }
     updatingFans = true
     defer { updatingFans = false; onSample?() }
     let cfg = loadConfig()
@@ -852,8 +873,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     NotificationCenter.default.addObserver(self, selector: #selector(languageDidChange), name: LanguageCenter.changed, object: nil)
     installMainMenu()
+    try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
     if fanControlAvailable {
-      try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
       let legacy = homeDir.appendingPathComponent(".config/fancontrol")
       if ProcessInfo.processInfo.environment["FANCONTROL_CONFIG_DIR"] == nil
         && !FileManager.default.fileExists(atPath: presetsFile.path)
@@ -864,16 +885,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
       }
       ensureInitialConfiguration()
-      controller.discover()
-      controller.tick()
     }
+    controller.discover()
+    controller.tick()
     statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     statusItem.autosaveName = "LidControl.Readings"
     statusItem.button?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
     loginItem.state=loginAgentExists() ? .on:.off
-    #if CHECKS
-    if fanControlAvailable {buildDisplayMenu()}
-    #endif
+    buildDisplayMenu()
     statusItem.button?.target=self
     statusItem.button?.action=#selector(openQuick)
     statusItem.button?.sendAction(on:[.leftMouseUp,.rightMouseUp])
@@ -920,7 +939,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     quick.model?.language = LanguageCenter.shared.language
     installMainMenu()
     updateLidSleepItem()
-    if fanControlAvailable { buildDisplayMenu() }
+    buildDisplayMenu()
     updateUI()
   }
   @objc func suspendControl() {
@@ -1044,7 +1063,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     dimItem.title=backlight.enabled && lidValue != true ? L("Closed-lid brightness 0 (waiting for wake)"):L("Set internal display brightness to 0 when closed")
     SettingsWindowManager.shared.editing?.update(c)
     quick.sync(c)
-    let title = fanControlAvailable ? c.bar.title(c.thermal, c.lastFans) : ""
+    let display = c.bar.effectiveDisplay(fanAvailable: fanControlAvailable)
+    let title = c.bar.title(c.thermal, c.lastFans, fanAvailable: fanControlAvailable)
     let button = statusItem.button
     if let w = button?.window, let right = w.screen?.auxiliaryTopRightArea, w.frame.minX > 0,
       w.frame.minX < right.minX
@@ -1053,12 +1073,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     button?.title = title
     button?.image =
-      title.isEmpty
-      ? NSImage(
-        systemSymbolName: lidSleepItem.state == .on ? "sun.max.fill" : "laptopcomputer",
-        accessibilityDescription: L("Keep awake with lid closed")) : barImage(title, compact: condensed)
+      display == .owlid || title.isEmpty
+      ? owlWordmarkImage(compact: condensed)
+      : barImage(title, compact: condensed)
     button?.imagePosition = .imageOnly
-    guard fanControlAvailable else { return }
+    guard fanControlAvailable else {
+      button?.toolTip = title.isEmpty ? L("Owlid wordmark") : title
+      return
+    }
     let key = c.bar.sensor == "off" ? "cpu" : c.bar.sensor
     tempItem.title =
       Thermal.label(key) + "  "
@@ -1087,7 +1109,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     if menu === presetMenu { rebuildPresetMenu() }
     if menu === displayItem.submenu {
       updateLidSleepItem()
-      if fanControlAvailable { buildDisplayMenu() }
+      buildDisplayMenu()
     }
     updateUI()
   }

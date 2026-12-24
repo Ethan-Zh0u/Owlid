@@ -27,6 +27,13 @@
 "Temperature monitor · CPU maximum" = "温度监测 · CPU 最高温";
 "macOS can still disable the internal display after the lid closes." = "合盖后 macOS 仍可能关闭内置屏幕。";
 "Menu bar preview" = "菜单栏预览";
+"Menu bar content" = "菜单栏内容";
+"Choose what appears beside the menu bar icons." = "选择菜单栏图标旁显示的内容。";
+"Temperature and fan speed" = "温度和转速";
+"Temperature only" = "仅温度";
+"Fan speed only" = "仅转速";
+"Owlid wordmark" = "Owlid 斜体标志";
+"Temperature source unavailable" = "温度来源不可用";
 "Temperature source" = "温度来源";
 "Fan speed" = "风扇转速";
 "Hide fan speed" = "隐藏风扇转速";

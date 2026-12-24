@@ -7,7 +7,13 @@ export FANCONTROL_CONFIG_DIR="$tmp/config"
 flags=()
 case "$#" in
   0) ;;
-  1) [[ "$1" == --mock ]] || exit 2; flags=(-D MOCK_HARDWARE) ;;
+  1)
+    case "$1" in
+      --mock) flags=(-D MOCK_HARDWARE) ;;
+      --mock-air) flags=(-D MOCK_AIR) ;;
+      *) exit 2 ;;
+    esac
+    ;;
   *) exit 2 ;;
 esac
 [[ -s assets/AppIcon.icns ]] || ./Artwork/generate.sh

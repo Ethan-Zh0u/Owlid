@@ -49,7 +49,9 @@ MacBookPro18,3, macOS 27.2.1, on power, internal display only, Owlid 0.7.3 build
 
 Earlier 0.6.1 closed-lid records remain in historical build logs. This table records the current 0.7.3 acceptance evidence.
 
-Real lid transitions use the existing privileged fan-write component. High-temperature protection and stall behavior are validated with simulated inputs only. MacBook Air and MacBook Neo are intentionally lid-only and do not expose fan control. Their closed-lid wake path, long battery sessions, and external-display combinations should be checked on the target build before a wider release.
+The 0.7.4 menu bar release was additionally checked with `./test.sh --mock`, `./test.sh --mock-air`, a read-only Pro regression, package verification, and the arm64 release build. A physical MacBook Air or MacBook Neo was not available for this release check.
+
+Real lid transitions use the existing privileged fan-write component. High-temperature protection and stall behavior are validated with simulated inputs only. MacBook Air and MacBook Neo are intentionally lid-only and do not expose fan control. They still read temperatures without fan-write access and offer temperature or the Owlid wordmark in the menu bar. Their closed-lid wake path, long battery sessions, and external-display combinations should be checked on the target build before a wider release.
 
 ## Distribution
 
