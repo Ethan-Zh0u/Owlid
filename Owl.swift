@@ -287,6 +287,7 @@ struct BrandHeader:View {
 }
 
 struct CompactView:View {
+ static let panelWidth:CGFloat = 310
  @EnvironmentObject var m:EditorModel
  @Environment(\.colorScheme) var scheme
  var body:some View{
@@ -315,7 +316,8 @@ struct CompactView:View {
        Divider().padding(.horizontal,13)
        FanControls(compact:true)
      }
-   }.background(Color.surface.opacity(dark ? 0.6:0.77),in:RoundedRectangle(cornerRadius:18))
+   }.frame(width:Self.panelWidth - 28,alignment:.leading)
+     .background(Color.surface.opacity(dark ? 0.6:0.77),in:RoundedRectangle(cornerRadius:18))
      .overlay(RoundedRectangle(cornerRadius:18).strokeBorder(Color.typeInk.opacity(0.10),lineWidth:0.8))
    if fanControlAvailable {
      HStack(spacing:0){
@@ -339,7 +341,7 @@ struct CompactView:View {
      }.padding(.horizontal,15).frame(height:39).background(Color.typeInk.opacity(0.065),in:RoundedRectangle(cornerRadius:12))
        .contentShape(Rectangle())
    }.buttonStyle(.plain).padding(.top,12)
-  }.padding(14).frame(width:310)
+  }.padding(14).frame(width:Self.panelWidth)
     .foregroundStyle(Color.typeInk)
     .background(.regularMaterial,in:RoundedRectangle(cornerRadius:28,style:.continuous))
     .background(Color.sheet.opacity(0.84),in:RoundedRectangle(cornerRadius:28,style:.continuous))
@@ -389,7 +391,8 @@ final class Quick:NSObject {
    w.contentView=host
    func rect()->NSRect{
      let h=host.fittingSize.height
-     return NSRect(x:min(max(bounds.minX+8,center-155),bounds.maxX-318).rounded(),y:max(bounds.minY+8,top-h).rounded(),width:310,height:h)
+     let width = CompactView.panelWidth
+     return NSRect(x:min(max(bounds.minX+8,center-width/2),bounds.maxX-width-8).rounded(),y:max(bounds.minY+8,top-h).rounded(),width:width,height:h)
    }
    let frame=rect()
    host.frame=NSRect(origin:.zero,size:frame.size)
