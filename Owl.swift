@@ -356,8 +356,7 @@ struct CompactView:View {
  func line(_ icon:String,_ title:String,_ value:Bool,_ action:@escaping (Bool)->Void)->some View{
    HStack(spacing:10){
      Image(systemName:icon).font(.system(size:16,weight:.medium)).frame(width:20)
-     Text(title).font(.system(size:14,weight:.medium))
-     Spacer()
+     Text(title).font(.system(size:14,weight:.medium)).frame(maxWidth:.infinity,alignment:.leading)
      if m.busy && title==L("Keep awake with lid closed"){ProgressView().controlSize(.small)}
      else{Flip(title,value,action)}
    }.frame(height:48).padding(.horizontal,15)

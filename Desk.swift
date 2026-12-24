@@ -348,18 +348,12 @@ struct FanControls: View {
     if fanControlAvailable && m.fanMode.showsPicker {
       let behavior = fanControlBehavior(enabled:m.enabled, onlyClosed:m.onlyClosed, preset:m.name)
       if compact {
-        // English labels need more room than the icon and title leave in the
-        // compact card. Move the picker below them when one row cannot fit.
-        ViewThatFits(in:.horizontal) {
-          HStack(spacing:8) {
-            fanLabel
-            Spacer(minLength:0)
-            modePicker.frame(width:220)
-          }
-          VStack(alignment:.leading,spacing:8) {
-            fanLabel
-            modePicker.frame(maxWidth:.infinity)
-          }
+        // Keep the compact card on one stable vertical layout. ViewThatFits
+        // can switch between horizontal and vertical arrangements when live
+        // status text changes its measured width.
+        VStack(alignment:.leading,spacing:8) {
+          fanLabel.frame(maxWidth:.infinity,alignment:.leading)
+          modePicker.frame(maxWidth:.infinity)
         }
         .frame(maxWidth:.infinity,alignment:.leading)
         .padding(.horizontal,15)
@@ -375,18 +369,22 @@ struct FanControls: View {
       if compact {
         HStack(spacing:8) {
           Text(L("Use the curve with the lid closed")).font(.system(size:13,weight:.medium))
-          Spacer()
+            .frame(maxWidth:.infinity,alignment:.leading)
           Flip(L("Use the curve when closed and macOS system thermal control when open"),m.onlyClosed){_ in m.app.toggleClosed()}
         }.frame(height:38).padding(.horizontal,15)
         VStack(alignment:.leading,spacing:2) {
           Text(L("Open lid: ") + behavior.open)
           Text(L("Closed lid: ") + behavior.closed)
           if m.onlyClosed { Text(L("macOS system thermal control does not use the Owlid curve")) }
-        }.font(.caption).foregroundStyle(Color.softInk).padding(.horizontal,15).padding(.bottom,6)
+        }.font(.caption).foregroundStyle(Color.softInk)
+          .frame(maxWidth:.infinity,alignment:.leading)
+          .padding(.horizontal,15).padding(.bottom,6)
       }
       if !m.stateText.isEmpty {
         Text(m.stateText).font(compact ? .caption:.body).foregroundStyle(Color.softInk)
-          .fixedSize(horizontal:false,vertical:true).padding(.horizontal,compact ? 15:0).padding(.bottom,compact ? 10:0)
+          .fixedSize(horizontal:false,vertical:true)
+          .frame(maxWidth:.infinity,alignment:.leading)
+          .padding(.horizontal,compact ? 15:0).padding(.bottom,compact ? 10:0)
       }
     } else if fanControlAvailable {
       VStack(alignment:.leading,spacing:8) {
