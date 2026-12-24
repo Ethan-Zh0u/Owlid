@@ -1,0 +1,89 @@
+# FanControl notices
+
+`smc.c` is derived from the `smc-command` component of
+[smcFanControl](https://github.com/hholtmann/smcFanControl), and is therefore
+distributed under the GNU General Public License, version 2 or any later
+version (GPL-2.0-or-later).
+
+Original notices for that component:
+
+    Apple System Management Control Tool
+    Copyright (C) 2006 devnull
+    Portions Copyright (C) 2013 Michael Wilber
+
+gmaxio adapted the component for this project, including
+the restricted fan-control write surface and current macOS command values.
+
+The project documentation also cites
+[Stats](https://github.com/exelban/stats) as a research reference for modern
+macOS SMC behaviour. No Stats source files are distributed in this repository.
+
+LidControl 0.3.0 (2026-12-24)
+Based on gmaxio/FanControl 6f2c195fa991b189311de7d787b2d5ee66e29ea5
+https://github.com/gmaxio/fancontrol
+Modified FanControl.swift, SettingsView.swift, smc.c, build and distribution;
+added Monitor.swift, local checks, per-fan multi-point curve editing, sleep
+switch, hardware checks and menu bar readings. GPL-2.0-or-later.
+
+Owlid 0.4.0 (2026-12-24)
+New SwiftUI controls, dot artwork, lid brightness option and one-click
+system fan mode in the menu and the curve editor. Includes the Owlid icon.
+
+Owlid 0.5.0
+LidSensor.swift and the angle mapping in LidGlass.swift adapt
+nthanhtin/ClamShell (LidSensor.swift, FoldMath.swift)
+https://github.com/nthanhtin/ClamShell/tree/976f8999d7013792dd1aeb9280aca8c92424234f
+VariableBlurLayer.swift and the overlay in LidGlass.swift adapt
+ishmael07/SideEye (VariableBlurLayer.swift, ShieldController.swift)
+https://github.com/ishmael07/SideEye/tree/e82605ded630ae5453cfaa0bd43f86c97efd9cdd
+
+MIT License
+
+Copyright (c) 2026 nthanhtin
+Copyright (c) 2026 SideEye contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Owlid 0.5.1
+Added an optional Dock icon, an Open Main Window action in the menu bar
+panel and standard application menus.
+The full-screen lid blur now starts its curve at 120 degrees.
+
+Owlid 0.6.0
+Replaced the single illustration and procedural character parts with
+Owlid V7 illustrated animation cels. Added a build-time dot renderer,
+greeting, idle and sleep sequences and static reduced-motion poses.
+
+Owlid fan and lid reliability update (2026-12-24)
+Added bounded SMC calls, zero-RPM and preset checks, recovery after lid
+transitions and display sleep assertions. Restricted helper input parsing
+and RPM limits in smc.c. Includes a read-only MacBook test probe.
+
+Owlid wake animation
+Added a 60 fps wake and greeting sequence. In-between cels were generated
+offline with RIFE 4.9 via ComfyUI-Frame-Interpolation. No interpolation
+model, inference code or remote service is required by the application.
+
+Owlid 0.7.0 (2026-12-24)
+Unified fan scheduling, shared curve editing, automatic saving and legacy
+preset backups. The wordmark uses the system-installed Georgia Bold Italic.
+
+Owlid idle and sleep animation
+Added offline RIFE 4.9 in-betweens for the smaller head tilt, upright wink,
+blink, descent and 3.6-second breathing cycle. The app uses pre-rendered cels.

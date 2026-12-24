@@ -1,0 +1,267 @@
+import AppKit
+
+let isPro: Bool = {
+  #if CHECKS && MOCK_HARDWARE
+    return true
+  #elseif arch(arm64)
+    let p = Process()
+    let pipe = Pipe()
+    p.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
+    p.arguments = ["-json", "SPHardwareDataType"]
+    p.standardOutput = pipe
+    do { try p.run() } catch { return false }
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    guard let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let rows = info["SPHardwareDataType"] as? [[String: Any]]
+    else { return false }
+    return rows.first?["machine_name"] as? String == "MacBook Pro"
+  #else
+    return false
+  #endif
+}()
+
+func otherController() -> Bool {
+  #if CHECKS
+    if simulate { return mockConflict }
+  #endif
+  return ["com.crystalidea.macsfancontrol", "io.github.gmaxio.fancontrol"].contains {
+    !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty
+  }
+}
+
+func fanLabel(_ id: Int, _ count: Int) -> String {
+  if count == 1 { return "内置风扇" }
+  return id == 0 ? "左侧风扇" : "右侧风扇"
+}
+
+func temperatures(_ text: String) -> [String: Double] {
+  var result = [String: Double]()
+  for row in text.split(separator: "\n") {
+    let fields = row.split(whereSeparator: \.isWhitespace)
+    guard fields.count >= 3, fields[0].first == "T", fields[0].utf8.count == 4,
+      fields[1] == "[flt" || fields[1] == "[sp78]",
+      let value = Double(fields.last!), (5...130).contains(value)
+    else { continue }
+    result[String(fields[0])] = value
+  }
+  return result
+}
+
+struct Thermal {
+  let values: [String: Double]
+  var cpu: [Double] {
+    values.compactMap { k, v in (k.hasPrefix("Tp") || k.hasPrefix("Te")) && v >= 10 ? v : nil }
+  }
+  var gpu: [Double] { values.compactMap { k, v in k.hasPrefix("Tg") && v >= 10 ? v : nil } }
+  func read(_ key: String) -> Double? {
+    switch key {
+    case "cpu": return cpu.max()
+    case "mean":
+      let a = cpu
+      return a.isEmpty ? nil : a.reduce(0, +) / Double(a.count)
+    case "gpu": return gpu.max()
+    default: return values[key]
+    }
+  }
+  static func label(_ key: String) -> String {
+    switch key {
+    case "cpu": return "CPU 最高温"
+    case "mean": return "CPU 平均温"
+    case "gpu": return "GPU 最高温"
+    case "off": return "不显示温度"
+    default:
+      let group = ["Tp": "CPU 性能核组", "Te": "CPU 能效核组", "Tg": "GPU", "TB": "电池"][
+        String(key.prefix(2))]
+      return group.map { "\($0) · \(key)" } ?? key
+    }
+  }
+  var choices: [String] {
+    ["cpu", "mean", "gpu"].filter { read($0) != nil } + values.keys.sorted()
+  }
+}
+
+func presetLabel(_ key:String)->String {
+  ["balanced":"均衡（建议）","silent":"静音","performance":"性能","full-blast":"全速"][key] ?? key
+}
+
+/// Explain both lid states in the same order everywhere in the UI.
+/// `enabled` describes whether Owlid is currently applying the selected curve.
+func fanControlBehavior(enabled:Bool, onlyClosed:Bool, preset:String) -> (open:String, closed:String) {
+  let curve = "按\(presetLabel(preset))曲线自动控温"
+  if enabled {
+    return onlyClosed ? ("macOS 系统自动控温", curve) : (curve, curve)
+  }
+  return onlyClosed
+    ? ("macOS 系统自动控温", "启用自定义后\(curve)")
+    : ("macOS 系统自动控温", "启用自定义后\(curve)")
+}
+
+enum Scale:String, Codable, CaseIterable {
+  case celsius, fahrenheit
+  var symbol:String { self == .celsius ? "°C" : "°F" }
+  var label:String { self == .celsius ? "摄氏度 °C" : "华氏度 °F" }
+  func show(_ value:Double)->Double { self == .celsius ? value : value*1.8+32 }
+  func stored(_ value:Double)->Double { self == .celsius ? value : (value-32)*5/9 }
+  func text(_ t:Double?,units:Bool=true)->String {
+    (t.map{String(format:"%.1f",show($0))} ?? "—") + (units ? symbol : "")
+  }
+}
+
+struct BarChoice: Codable, Equatable {
+  var scale:Scale = .celsius
+  var units=true
+  init(){}
+  init(from decoder:Decoder) throws {
+    let c=try decoder.container(keyedBy:CodingKeys.self)
+    sensor=try c.decodeIfPresent(String.self,forKey:.sensor) ?? "cpu"
+    fan=try c.decodeIfPresent(String.self,forKey:.fan) ?? "fast"
+    scale=try c.decodeIfPresent(Scale.self,forKey:.scale) ?? .celsius
+    units=try c.decodeIfPresent(Bool.self,forKey:.units) ?? true
+  }
+  var sensor = "cpu"
+  var fan = "fast"
+  static var url: URL { configDir.appendingPathComponent("menubar.json") }
+  static func load() -> Self {
+    guard let data = try? Data(contentsOf: url),
+      let choice = try? JSONDecoder().decode(Self.self, from: data)
+    else { return Self() }
+    return choice
+  }
+  func save() throws { try JSONEncoder().encode(self).write(to: Self.url, options: .atomic) }
+  func title(_ t: Thermal, _ fans: [FanInfo]) -> String {
+    var items = [String]()
+    if sensor != "off" {
+      items.append(scale.text(t.read(sensor), units:units))
+    }
+    func rpm(_ id: Int) -> String {
+      fans.first(where: { $0.id == id }).map { String(Int($0.rpm)) } ?? "—"
+    }
+    let suffix=units ? " RPM" : ""
+    switch fan {
+    case "off": break
+    case "both": items.append("左\(rpm(0)) 右\(rpm(1))" + suffix)
+    case "fast": items.append((fans.map(\.rpm).max().map { String(Int($0)) } ?? "—") + suffix)
+    default: items.append(rpm(Int(fan) ?? -1) + suffix)
+    }
+    return items.joined(separator: "\n")
+  }
+}
+
+extension AppDelegate {
+  func buildDisplayMenu() {
+    let c = controller
+    let menu = NSMenu()
+    let keys = c.catalog.filter { $0.first == "T" && $0.utf8.count == 4 }
+    let readings = Thermal(values: temperatures(runSMC(["-sample"] + keys) ?? ""))
+    func sensorTitle(_ key: String) -> String {
+      Thermal.label(key) + "   " + c.bar.scale.text(readings.read(key))
+    }
+    func option(_ dest: NSMenu, _ text: String, _ key: String, _ isTemp: Bool) {
+      let item = dest.addItem(
+        withTitle: text, action: #selector(selectReading(_:)), keyEquivalent: "")
+      item.target = self
+      item.tag = isTemp ? 1 : 0
+      item.representedObject = key
+      item.state = (isTemp ? c.bar.sensor : c.bar.fan) == key ? .on : .off
+    }
+    func sub(_ dest: NSMenu, _ name: String) -> NSMenu {
+      let child = NSMenu()
+      dest.addItem(withTitle: name, action: nil, keyEquivalent: "").submenu = child
+      return child
+    }
+    let temps = sub(menu, "温度来源")
+    option(temps, "不显示温度", "off", true)
+    for key in ["cpu", "mean", "gpu"] where c.catalog.contains(key) {
+      option(temps, sensorTitle(key), key, true)
+    }
+    var groups = [String: NSMenu]()
+    for key in c.catalog where key.utf8.count == 4 && key.first == "T" {
+      let group =
+        ["Tp": "性能核组", "Te": "能效核组", "Tg": "GPU", "TB": "电池"][String(key.prefix(2))]
+        ?? "其他 · \(key.prefix(2))"
+      if groups[group] == nil { groups[group] = sub(temps, group) }
+      let m = groups[group]!
+      if key == c.bar.sensor { m.supermenu?.items.first(where: { $0.submenu === m })?.state = .on }
+      option(m, sensorTitle(key), key, true)
+    }
+    let f = sub(menu, "风扇转速")
+    option(f, "不显示转速", "off", false)
+    for info in c.lastFans {
+      option(
+        f, fanLabel(info.id, c.lastFans.count) + "   " + String(Int(info.rpm)) + " RPM",
+        String(info.id), false)
+    }
+    if c.lastFans.count == 2 { option(f, "左右同时显示", "both", false) }
+    option(f, "最高转速（实时）", "fast", false)
+    menu.addItem(.separator())
+    let units=menu.addItem(withTitle:"显示单位",action:#selector(changeUnits(_:)),keyEquivalent:"")
+    units.target=self
+    units.state=c.bar.units ? .on:.off
+    let scaleMenu=sub(menu,"温度单位")
+    for scale in Scale.allCases {
+      let i=scaleMenu.addItem(withTitle:scale.label,action:#selector(changeUnits(_:)),keyEquivalent:"")
+      i.representedObject=scale.rawValue;i.target=self;i.state=c.bar.scale==scale ? .on:.off
+    }
+    menu.addItem(.separator())
+    let rescan = menu.addItem(withTitle: "重新检测传感器", action: #selector(scan), keyEquivalent: "")
+    rescan.target = self
+    displayItem.submenu = menu
+  }
+
+  @objc func scan() {
+    controller.discover()
+    controller.tick()
+    updateUI()
+    buildDisplayMenu()
+  }
+
+  @objc func selectReading(_ sender: NSMenuItem) {
+    guard let key = sender.representedObject as? String else { return }
+    var next = controller.bar
+    if sender.tag == 1 { next.sensor = key } else { next.fan = key }
+    commitBar(next)
+  }
+  @objc func changeUnits(_ sender:NSMenuItem) {
+    var next=controller.bar
+    if let key=sender.representedObject as? String,let scale=Scale(rawValue:key){next.scale=scale}
+    else {next.units.toggle()}
+    commitBar(next)
+  }
+  func commitBar(_ next:BarChoice){
+    do { try next.save() } catch {
+      message("无法保存菜单栏设置")
+      return
+    }
+    controller.bar = next
+    controller.sample()
+    controller.onSample?()
+    updateUI()
+    buildDisplayMenu()
+  }
+}
+
+func barImage(_ text: String, compact: Bool) -> NSImage? {
+  let visible = text
+  let lines = visible.components(separatedBy: "\n")
+  let font = NSFont.monospacedDigitSystemFont(
+    ofSize: compact ? 10 : (lines.count == 1 ? 12 : 10.5), weight: .medium)
+  let attr: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
+  let sizes = lines.map { ($0 as NSString).size(withAttributes: attr) }
+  let width = ceil(sizes.map(\.width).max() ?? 0) + 2
+  let height = min(26, NSStatusBar.system.thickness)
+  let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { rect in
+    let step = height / CGFloat(lines.count)
+    for (i, line) in lines.enumerated() {
+      let mid = height - step * (CGFloat(i) + 0.5)
+      (line as NSString).draw(
+        at: NSPoint(
+          x: ((width - sizes[i].width) / 2).rounded(), y: (mid - sizes[i].height / 2).rounded()),
+        withAttributes: attr)
+    }
+    return true
+  }
+  image.isTemplate = true
+  image.accessibilityDescription = text
+  return image
+}

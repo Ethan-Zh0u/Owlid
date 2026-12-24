@@ -1,0 +1,15 @@
+name: macOS build and regression tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ./build.sh
+      - run: ./Tools/verify-package.sh
+      - run: ./test.sh --mock

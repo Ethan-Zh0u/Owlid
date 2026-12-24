@@ -1,0 +1,11 @@
+#!/bin/zsh
+# Read-only. Do not use caffeinate during this check.
+set -euo pipefail
+cd "${0:A:h}/.."
+mkdir -p .build
+tmp=$(mktemp -d "$PWD/.build/lid.XXXXXX")
+app="${OWLID_APP:-/Applications/Owlid.app}"
+[[ -x "$app/Contents/MacOS/smc" ]] || { echo "未找到 Owlid 应用" >&2; exit 2; }
+swiftc LidSensor.swift Tools/LidProbe.swift -o "$tmp/LidProbe"
+echo "采样记录 $tmp/live.csv" >&2
+"$tmp/LidProbe" "$app" "${1:-120}" | tee "$tmp/live.csv"
