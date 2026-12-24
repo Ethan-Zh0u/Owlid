@@ -21,6 +21,28 @@ var duringWrite: ((String,Int) -> Void)?
 var registers = ["F0Md": 0, "F1Md": 0, "F0Tg": 2000, "F1Tg": 2000, "FNum": 2]
 var temp = 65
 var writes = 0
+
+func checkHardwareProfile() {
+  let json = Data(#"{"SPHardwareDataType":[{"machine_name":"MacBook Pro","machine_model":"MacBookPro18,3"}]}"#.utf8)
+  let parsed = HardwareProfile.fromSystemProfilerData(json)
+  precondition(parsed.supportsFanControl)
+  precondition(parsed.displayName == "MacBook Pro")
+  precondition(HardwareProfile(machineName:"MacBook Pro (14-inch, 2021)").supportsFanControl)
+  precondition(HardwareProfile(machineName:"MacBook Pro (14-inch, 2021)").displayName == "MacBook Pro")
+  precondition(!HardwareProfile(machineName:"MacBook Air").supportsFanControl)
+  precondition(HardwareProfile(machineName:"MacBook Air").displayName == "MacBook Air")
+  precondition(!HardwareProfile(modelIdentifier:"MacBookAir10,1").supportsFanControl)
+  precondition(HardwareProfile(modelIdentifier:"MacBookAir10,1").displayName == "MacBook Air")
+  precondition(!HardwareProfile(machineName:"MacBook Neo").supportsFanControl)
+  precondition(HardwareProfile(machineName:"MacBook Neo").displayName == "MacBook Neo")
+  precondition(!HardwareProfile(machineName:"MacBook (Neo)").supportsFanControl)
+  precondition(HardwareProfile(machineName:"MacBook (Neo)").displayName == "MacBook Neo")
+  precondition(!HardwareProfile(modelIdentifier:"MacBookNeo1,1").supportsFanControl)
+  precondition(HardwareProfile(modelIdentifier:"MacBookNeo1,1").displayName == "MacBook Neo")
+  precondition(!HardwareProfile().supportsFanControl)
+  print("PASS Pro fan capability / Air and Neo lid-only gate")
+}
+
 func fakeSMC(_ args: [String]) -> SMCExecution? {
   switch args[0] {
   case "-temps": return SMCExecution(output:"Tp0P [flt ] 65\nTg0D [flt ] 50",status:0)
@@ -201,6 +223,7 @@ func runChecks(_ app: AppDelegate) {
   precondition(ProcessInfo.processInfo.systemUptime-startTimeout < 2)
   precondition(runBounded("/usr/bin/printf",["%080000d","1"],timeout:2)?.output.count==80000)
   print("PASS process timeout and pipe drain")
+  checkHardwareProfile()
   checkGlass()
   checkFanControlBehaviorText()
   let c = app.controller
@@ -250,9 +273,11 @@ func runChecks(_ app: AppDelegate) {
   for bad in ["", "Currently in use:\n sleep 1", "SleepDisabled 2", "SleepDisabled"] {
     precondition(AppDelegate.parseSleepFlag(bad)==nil)
   }
+  precondition(app.lidSleepItem.action != nil && app.sleepAllowedItem.action != nil)
   print("PASS display hold / external / offline / unknown / failed dim / restore / pmset")
+  print("PASS closed-lid wake remains available independently of fan capability")
   print("PASS avatar grids / icon / simulated display dim and restore")
-  if !isPro {
+  if !fanControlAvailable {
     precondition(app.displayItem.menu == nil && c.lastFans.isEmpty)
     print("PASS unsupported")
     exit(0)

@@ -6,6 +6,8 @@
 "Fan preset" = "风扇预设";
 "Duplicate as new preset…" = "另存为新预设…";
 "MacBook Pro" = "MacBook Pro";
+"MacBook Air" = "MacBook Air";
+"MacBook Neo" = "MacBook Neo";
 "Awake with the lid closed" = "合盖后保持运行";
 "Preview" = "预览";
 "Simulate one close and open cycle on the internal display" = "模拟一次内置屏幕合盖和开盖";
@@ -200,6 +202,15 @@
 "The fan helper is installed." = "风扇助手已安装。";
 "Authorization was cancelled or system setup did not finish." = "授权已取消，或系统设置未完成。";
 "System setup is complete." = "系统设置已完成。";
+"Owlid needs administrator permission to " = "Owlid 需要管理员权限来";
+"Use Touch ID when macOS offers it, or enter the administrator password." = "macOS 提供 Touch ID 时可以使用，也可以输入管理员密码。";
+"install the fan helper" = "安装风扇助手";
+"install the fan helper and update the closed-lid sleep setting" = "安装风扇助手并更新合盖睡眠设置";
+"change the closed-lid sleep setting" = "更改合盖睡眠设置";
+"Authorization was cancelled." = "授权已取消。";
+"Authorization was denied." = "授权被拒绝。";
+"System authorization needs user interaction." = "系统授权需要用户交互。";
+"System authorization failed" = "系统授权失败";
 "Could not change Dock icon visibility. Reopen Owlid and try again." = "无法更改 Dock 图标显示状态，请重新打开 Owlid 后重试。";
 "Closed-lid brightness 0 (waiting for wake)" = "合盖亮度为 0（等待唤醒）";
 "Another fan app is running · Monitoring only" = "其他风扇应用正在运行 · 仅监测";

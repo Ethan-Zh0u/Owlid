@@ -32,7 +32,7 @@ let privilegedSMCPath = "/Library/PrivilegedHelperTools/io.github.gmaxio.fancont
 
 let bundledSMC = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent(
   "smc")
-var readableSMCPath: String? { isPro ? bundledSMC?.path : nil }
+var readableSMCPath: String? { fanControlAvailable ? bundledSMC?.path : nil }
 
 func isSetuidRoot(_ path: String) -> Bool {
   guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
@@ -48,7 +48,7 @@ var writableSMCPath: String? {
   #if CHECKS
     if simulate { return "/mock-only" }
   #endif
-  return isPro && isSetuidRoot(privilegedSMCPath) ? privilegedSMCPath : nil
+  return fanControlAvailable && isSetuidRoot(privilegedSMCPath) ? privilegedSMCPath : nil
 }
 
 // MARK: - Configuration model
@@ -144,7 +144,7 @@ func executeSMC(_ args: [String]) -> SMCExecution? {
     if simulate { return fakeSMC(args) }
     precondition(args.first != "-w")
   #endif
-  guard isPro else { return nil }
+  guard fanControlAvailable else { return nil }
   let isWrite = args.first == "-w"
   guard let executable = isWrite ? writableSMCPath : readableSMCPath else { return nil }
   return runBounded(executable,args,timeout:args.first == "-temps" ? 4 : 1.5)
@@ -199,76 +199,45 @@ func smcProblemDescription() -> String? {
 }
 
 /// Install the constrained SMC write helper from App Resources.
-/// macOS handles administrator authorization. The password never enters this app.
+/// Native Authorization Services lets macOS offer Touch ID, with its normal
+/// administrator-password fallback. The password never enters this app.
 func installBundledSMCHelper() -> (success: Bool, message: String) {
-  guard isPro, let source = bundledSMC else {
+  guard fanControlAvailable, let source = bundledSMC else {
     return (false, L("This app does not include the SMC helper. Reinstall the complete package."))
   }
-  let script = """
-    on run argv
-        set sourcePath to item 1 of argv
-        set targetPath to item 2 of argv
-        set installCommand to "/usr/bin/install -d -o root -g wheel -m 755 /Library/PrivilegedHelperTools && " & ¬
-            "/usr/bin/install -o root -g wheel -m 4755 " & quoted form of sourcePath & " " & quoted form of targetPath
-        do shell script installCommand with administrator privileges
-    end run
-    """
-  let p = Process()
-  p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-  p.arguments = ["-e", script, source.path, privilegedSMCPath]
-  let pipe = Pipe()
-  p.standardOutput = pipe
-  p.standardError = pipe
-  do {
-    try p.run()
-  } catch {
-    return (false, "Could not open the system authorization dialog: \(error.localizedDescription)")
-  }
-  let data = pipe.fileHandleForReading.readDataToEndOfFile()
-  p.waitUntilExit()
-  guard p.terminationStatus == 0, isSetuidRoot(privilegedSMCPath) else {
-    let detail = String(data: data, encoding: .utf8)?
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-    return (false, detail?.isEmpty == false ? detail! : L("Authorization was cancelled or the helper could not be installed."))
+  let command = "/usr/bin/install -d -o root -g wheel -m 755 /Library/PrivilegedHelperTools && " +
+    "/usr/bin/install -o root -g wheel -m 4755 \(shellQuote(source.path)) \(shellQuote(privilegedSMCPath))"
+  let result = authorizedShellCommand(
+    command,
+    operation: L("install the fan helper"),
+    fallback: L("Authorization was cancelled or the helper could not be installed.")
+  )
+  guard result.success, isSetuidRoot(privilegedSMCPath) else {
+    return (false, result.message.isEmpty ? L("Authorization was cancelled or the helper could not be installed.") : result.message)
   }
   return (true, L("The fan helper is installed."))
 }
 
 /// Install the fan helper in one macOS authorization while preserving the closed-lid sleep setting.
-/// macOS decides whether Touch ID is available. The app never reads or stores the password.
+/// macOS can offer Touch ID, with the administrator password as a fallback.
 func installBundledSMCHelperAndPreserveSleep(_ sleepDisabled: Bool) -> (success: Bool, message: String) {
-  guard isPro, let source = bundledSMC else {
+  guard fanControlAvailable, let source = bundledSMC else {
     return (false, L("This app does not include the SMC helper. Reinstall the complete package."))
   }
-  let sleepFlag = sleepDisabled ? "1" : "0"
-  let script = """
-    on run argv
-        set sourcePath to item 1 of argv
-        set targetPath to item 2 of argv
-        set sleepFlag to item 3 of argv
-        set installCommand to "/usr/bin/install -d -o root -g wheel -m 755 /Library/PrivilegedHelperTools && " & ¬
-            "/usr/bin/install -o root -g wheel -m 4755 " & quoted form of sourcePath & " " & quoted form of targetPath & " && " & ¬
-            "/usr/bin/pmset -a disablesleep " & sleepFlag
-        do shell script installCommand with administrator privileges
-    end run
-    """
-  let p = Process()
-  p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-  p.arguments = ["-e", script, source.path, privilegedSMCPath, sleepFlag]
-  let pipe = Pipe()
-  p.standardOutput = pipe
-  p.standardError = pipe
-  do {
-    try p.run()
-  } catch {
-    return (false, "Could not open the system authorization dialog: \(error.localizedDescription)")
+  let sleepValue = sleepDisabled ? "1" : "0"
+  let command = "/usr/bin/install -d -o root -g wheel -m 755 /Library/PrivilegedHelperTools && " +
+    "/usr/bin/install -o root -g wheel -m 4755 \(shellQuote(source.path)) \(shellQuote(privilegedSMCPath)) && " +
+    "/usr/bin/pmset -a disablesleep \(sleepValue)"
+  let result = authorizedShellCommand(
+    command,
+    operation: L("install the fan helper and update the closed-lid sleep setting"),
+    fallback: L("Authorization was cancelled or system setup did not finish.")
+  )
+  let verifiedSleepState = runBounded("/usr/bin/pmset", ["-g"], timeout: 1.5).flatMap {
+    $0.status == 0 ? AppDelegate.parseSleepFlag($0.output) : nil
   }
-  let data = pipe.fileHandleForReading.readDataToEndOfFile()
-  p.waitUntilExit()
-  guard p.terminationStatus == 0, isSetuidRoot(privilegedSMCPath) else {
-    let detail = String(data: data, encoding: .utf8)?
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-    return (false, detail?.isEmpty == false ? detail! : L("Authorization was cancelled or system setup did not finish."))
+  guard result.success, isSetuidRoot(privilegedSMCPath), verifiedSleepState == sleepDisabled else {
+    return (false, result.message.isEmpty ? L("Authorization was cancelled or system setup did not finish.") : result.message)
   }
   return (true, L("System setup is complete."))
 }
@@ -497,13 +466,13 @@ class Controller {
   var activity: NSObjectProtocol?
   var sensorKeys: [String] = []
   func discover() {
-    guard isPro else { return }
+    guard fanControlAvailable else { return }
     let all = Thermal(values: temperatures(runSMC(["-temps"]) ?? ""))
     catalog = all.choices
 
   }
   func sample() {
-    guard isPro else { return }
+    guard fanControlAvailable else { return }
     let keys = Set(
       sensorKeys + [bar.sensor]
         + catalog.filter { $0.hasPrefix("Tp") || $0.hasPrefix("Te") || $0.hasPrefix("Tg") })
@@ -543,7 +512,7 @@ class Controller {
   }
   func start() {
     guard !enabled, !hasPendingRelease else { return }
-    guard isPro, writableSMCPath != nil else {
+    guard fanControlAvailable, writableSMCPath != nil else {
       stop(L("The fan helper must be installed"))
       return
     }
@@ -676,7 +645,7 @@ class Controller {
   }
 
   func tick() {
-    guard isPro, !updatingFans else { return }
+    guard fanControlAvailable, !updatingFans else { return }
     updatingFans = true
     defer { updatingFans = false; onSample?() }
     let cfg = loadConfig()
@@ -853,7 +822,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     NotificationCenter.default.addObserver(self, selector: #selector(languageDidChange), name: LanguageCenter.changed, object: nil)
     installMainMenu()
-    if isPro {
+    if fanControlAvailable {
       try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
       let legacy = homeDir.appendingPathComponent(".config/fancontrol")
       if ProcessInfo.processInfo.environment["FANCONTROL_CONFIG_DIR"] == nil
@@ -873,7 +842,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     statusItem.button?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
     loginItem.state=loginAgentExists() ? .on:.off
     #if CHECKS
-    if isPro {buildDisplayMenu()}
+    if fanControlAvailable {buildDisplayMenu()}
     #endif
     statusItem.button?.target=self
     statusItem.button?.action=#selector(openQuick)
@@ -919,7 +888,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     quick.model?.language = LanguageCenter.shared.language
     installMainMenu()
     updateLidSleepItem()
-    if isPro { buildDisplayMenu() }
+    if fanControlAvailable { buildDisplayMenu() }
     updateUI()
   }
   @objc func suspendControl() {
@@ -1043,7 +1012,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     dimItem.title=backlight.enabled && lidValue != true ? L("Closed-lid brightness 0 (waiting for wake)"):L("Set internal display brightness to 0 when closed")
     SettingsWindowManager.shared.editing?.update(c)
     quick.sync(c)
-    let title = isPro ? c.bar.title(c.thermal, c.lastFans) : ""
+    let title = fanControlAvailable ? c.bar.title(c.thermal, c.lastFans) : ""
     let button = statusItem.button
     if let w = button?.window, let right = w.screen?.auxiliaryTopRightArea, w.frame.minX > 0,
       w.frame.minX < right.minX
@@ -1057,7 +1026,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         systemSymbolName: lidSleepItem.state == .on ? "sun.max.fill" : "laptopcomputer",
         accessibilityDescription: L("Keep awake with lid closed")) : barImage(title, compact: condensed)
     button?.imagePosition = .imageOnly
-    guard isPro else { return }
+    guard fanControlAvailable else { return }
     let key = c.bar.sensor == "off" ? "cpu" : c.bar.sensor
     tempItem.title =
       Thermal.label(key) + "  "
@@ -1086,7 +1055,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     if menu === presetMenu { rebuildPresetMenu() }
     if menu === displayItem.submenu {
       updateLidSleepItem()
-      if isPro { buildDisplayMenu() }
+      if fanControlAvailable { buildDisplayMenu() }
     }
     updateUI()
   }
@@ -1215,7 +1184,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   private func offerSystemSetupIfNeeded() {
-    guard isPro, writableSMCPath == nil,
+    guard fanControlAvailable, writableSMCPath == nil,
       !CommandLine.arguments.contains("--background"),
       !CommandLine.arguments.contains("--silent"),
       !UserDefaults.standard.bool(forKey: "systemSetupPromptShown")
@@ -1363,28 +1332,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       message(L("Could not read the system sleep state"))
       return
     }
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-    p.arguments = [
-      "-e",
-      "do shell script \"/usr/bin/pmset -a disablesleep \(current ? 0:1)\" with administrator privileges",
-    ]
     busy=true;updateLidSleepItem();updateUI()
-    p.terminationHandler = { [weak self] proc in
+    let nextValue = current ? "0" : "1"
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let result = authorizedPMSet(
+        ["-a", "disablesleep", nextValue],
+        operation: L("change the closed-lid sleep setting"),
+        fallback: L("Authorization was cancelled or the sleep setting did not take effect")
+      )
       DispatchQueue.main.async {
         guard let self = self else { return }
         self.busy=false
-        
         self.updateLidSleepItem()
         self.updateUI()
-        if proc.terminationStatus != 0 || self.sleepFlag() != !current {
-          self.message(L("Authorization was cancelled or the sleep setting did not take effect"))
+        if !result.success || self.sleepFlag() != !current {
+          self.message(result.message.isEmpty ? L("Authorization was cancelled or the sleep setting did not take effect") : result.message)
         }
       }
-    }
-    do { try p.run() } catch {
-      busy=false;updateLidSleepItem();updateUI()
-      message(L("Could not request system authorization"))
     }
   }
   func updateLidSleepItem() {

@@ -14,7 +14,8 @@ cp -R zh-Hans.lproj "$dir/Resources/"
 swift Artwork/Sprites.swift "$dir/Resources/OwlidV7"
 clang -target arm64-apple-macos13.0 -Wall -Wextra -O2 smc.c -framework IOKit -framework CoreFoundation -o "$dir/MacOS/smc"
 codesign -f -s - "$dir/MacOS/smc"
-swiftc -target arm64-apple-macos13.0 -O Localization.swift FanControl.swift Monitor.swift SettingsView.swift Desk.swift Backlight.swift LidGlass.swift LidSensor.swift VariableBlurLayer.swift Owl.swift -o "$dir/MacOS/LidControl"
+clang -target arm64-apple-macos13.0 -Wall -Wextra -Wno-deprecated-declarations -O2 -c AuthorizationBridge.c -o "$stage/AuthorizationBridge.o"
+swiftc -target arm64-apple-macos13.0 -O Localization.swift Authorization.swift FanControl.swift Monitor.swift SettingsView.swift Desk.swift Backlight.swift LidGlass.swift LidSensor.swift VariableBlurLayer.swift Owl.swift "$stage/AuthorizationBridge.o" -framework Security -o "$dir/MacOS/LidControl"
 cat > "$dir/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

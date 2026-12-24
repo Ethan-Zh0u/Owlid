@@ -1,25 +1,67 @@
 import AppKit
 
-let isPro: Bool = {
-  #if CHECKS && MOCK_HARDWARE
-    return true
-  #elseif arch(arm64)
-    let p = Process()
-    let pipe = Pipe()
-    p.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
-    p.arguments = ["-json", "SPHardwareDataType"]
-    p.standardOutput = pipe
-    do { try p.run() } catch { return false }
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    p.waitUntilExit()
+struct HardwareProfile: Equatable {
+  let machineName: String?
+  let modelIdentifier: String?
+
+  init(machineName: String? = nil, modelIdentifier: String? = nil) {
+    self.machineName = machineName
+    self.modelIdentifier = modelIdentifier
+  }
+
+  var displayName: String? {
+    let name = machineName?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+    let identifier = modelIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+    if name.contains("macbook air") || identifier.hasPrefix("macbookair") {
+      return "MacBook Air"
+    }
+    if name.contains("neo") || identifier.contains("neo") {
+      return "MacBook Neo"
+    }
+    if name.hasPrefix("macbook pro") || identifier.hasPrefix("macbookpro") {
+      return "MacBook Pro"
+    }
+    return nil
+  }
+
+  // Fan control is deliberately opt-in for the MacBook Pro family. Air and
+  // Neo devices stay in the lid-only mode even if a future SMC interface
+  // exposes partial or misleading fan data for them.
+  var supportsFanControl: Bool {
+    displayName == "MacBook Pro"
+  }
+
+  static func fromSystemProfilerData(_ data: Data) -> Self {
     guard let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let rows = info["SPHardwareDataType"] as? [[String: Any]]
-    else { return false }
-    return rows.first?["machine_name"] as? String == "MacBook Pro"
-  #else
-    return false
-  #endif
-}()
+      let row = (info["SPHardwareDataType"] as? [[String: Any]])?.first
+    else { return Self() }
+    return Self(
+      machineName: row["machine_name"] as? String,
+      modelIdentifier: row["machine_model"] as? String)
+  }
+
+  static func detect() -> Self {
+    #if CHECKS && MOCK_HARDWARE
+      return Self(machineName: "MacBook Pro", modelIdentifier: "MacBookPro18,3")
+    #elseif arch(arm64)
+      let process = Process()
+      let output = Pipe()
+      process.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
+      process.arguments = ["-json", "SPHardwareDataType"]
+      process.standardOutput = output
+      do { try process.run() } catch { return Self() }
+      let data = output.fileHandleForReading.readDataToEndOfFile()
+      process.waitUntilExit()
+      guard process.terminationStatus == 0 else { return Self() }
+      return Self.fromSystemProfilerData(data)
+    #else
+      return Self()
+    #endif
+  }
+}
+
+let hardwareProfile = HardwareProfile.detect()
+let fanControlAvailable = hardwareProfile.supportsFanControl
 
 func otherController() -> Bool {
   #if CHECKS

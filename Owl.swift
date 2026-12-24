@@ -148,7 +148,12 @@ struct OwlMark: View {
   var small = false
   @Environment(\.accessibilityReduceMotion) private var reduce
   @State private var start = Date()
-  @State private var motion = MuseMotion(awake: false)
+  @State private var motion: MuseMotion
+  init(lit: Bool, small: Bool = false) {
+    self.lit = lit
+    self.small = small
+    _motion = State(initialValue: MuseMotion(awake: lit))
+  }
   var body: some View {
     Group {
       if reduce {
@@ -306,13 +311,13 @@ struct CompactView:View {
      if m.dim && !lit || m.dimIssue != nil {
        Text(m.dimIssue ?? L("Active while closed-lid wake is enabled")).font(.caption).foregroundStyle(Color.softInk).padding(.bottom,10)
      }
-     if isPro {
+     if fanControlAvailable {
        Divider().padding(.horizontal,13)
        FanControls(compact:true)
      }
    }.background(Color.surface.opacity(dark ? 0.6:0.77),in:RoundedRectangle(cornerRadius:18))
      .overlay(RoundedRectangle(cornerRadius:18).strokeBorder(Color.typeInk.opacity(0.10),lineWidth:0.8))
-   if isPro {
+   if fanControlAvailable {
      HStack(spacing:0){
        let k=m.bar.sensor=="off" ? "cpu":m.bar.sensor
        Button{m.app.quick.dismiss();m.app.openDisplay()}label:{

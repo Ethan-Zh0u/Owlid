@@ -218,7 +218,7 @@ final class EditorModel: ObservableObject {
     name=c.presetName
     savedPreset=loadPresets()[name]
     previous=nil;saveIssue=nil;saved=false
-    if isPro,let preset=savedPreset?.unified(named:name),
+    if fanControlAvailable,let preset=savedPreset?.unified(named:name),
        let plan=FanPlan(preset,fans:c.lastFans,fallback:loadConfig().sensor) {
       setDraft(FanDraft(plan),scale:c.bar.scale)
     } else {setDraft(nil,scale:c.bar.scale)}
@@ -314,7 +314,7 @@ final class SettingsWindowManager:NSObject,NSWindowDelegate{
     #endif
   }
   func show(controller c:Controller,page:Page = .home){
-    let next:Page = !isPro && (page == .display || page == .curve) ? .home : page
+    let next:Page = !fanControlAvailable && (page == .display || page == .curve) ? .home : page
     if window != nil {editing?.page=next;editing?.update(c);bringForward();return}
     let model=EditorModel();model.page=next;model.update(c);editing=model
     let host=NSHostingController(rootView:Desk().environmentObject(model))

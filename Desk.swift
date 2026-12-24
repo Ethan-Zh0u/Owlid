@@ -49,6 +49,35 @@ struct Line:View {var body:some View{Rectangle().fill(Color.rule).frame(height:0
 struct Sub:View {let text:String;init(_ t:String){text=t}
  var body:some View{Text(text).font(.system(size:13,weight:.semibold)).foregroundStyle(Color.softInk).padding(.leading,4)}
 }
+struct DotMatrixText:View {
+ let text:String
+ let size:CGFloat
+ init(_ text:String,size:CGFloat=22){self.text=text;self.size=size}
+ var body:some View{
+   let font=Font.custom("Georgia-BoldItalic",size:size)
+   Text(text)
+     .font(font)
+     .foregroundStyle(.clear)
+     .overlay {
+       Canvas { context, canvasSize in
+         let spacing:CGFloat=1.75
+         let radius:CGFloat=0.82
+         var dots=Path()
+         var y=radius
+         while y < canvasSize.height {
+           var x=radius
+           while x < canvasSize.width {
+             dots.addEllipse(in:CGRect(x:x-radius,y:y-radius,width:radius*2,height:radius*2))
+             x += spacing
+           }
+           y += spacing
+         }
+         context.fill(dots,with:.color(.typeInk))
+       }
+     }
+     .mask(Text(text).font(font).foregroundStyle(.white))
+ }
+}
 struct Flip:View {
   var title:String;var value:Bool;var action:(Bool)->Void
   init(_ title:String,_ value:Bool,_ action:@escaping(Bool)->Void){self.title=title;self.value=value;self.action=action}
@@ -60,7 +89,7 @@ struct Desk:View {
    HStack(spacing:0){
      VStack(alignment:.leading,spacing:0){
        BrandHeader()
-       ForEach(Page.allCases.filter{isPro || $0 == .home || $0 == .general}){page in
+       ForEach(Page.allCases.filter{fanControlAvailable || $0 == .home || $0 == .general}){page in
          if page == .display {Divider().padding(.horizontal,10).padding(.vertical,11)}
          Button{m.page=page}label:{
            HStack(spacing:10){
@@ -88,7 +117,12 @@ struct Desk:View {
      Rectangle().fill(Color.rule).frame(width:0.65)
      VStack(alignment:.leading,spacing:17){
        HStack{
-         Text(L(m.page == .home ? "Awake with the lid closed" : m.page.rawValue)).font(.system(size:22,weight:.semibold)).accessibilityAddTraits(.isHeader)
+         if m.page == .home {
+           DotMatrixText(L("Awake with the lid closed"))
+             .accessibilityAddTraits(.isHeader)
+         } else {
+           Text(L(m.page.rawValue)).font(.system(size:22,weight:.semibold)).accessibilityAddTraits(.isHeader)
+         }
          Spacer()
          if m.page == .curve && m.draft != nil {
            HStack(spacing:7){Text(L("Fan preset")).foregroundStyle(Color.softInk)
@@ -100,8 +134,8 @@ struct Desk:View {
              Button(L("Duplicate as new preset…")){SettingsWindowManager.shared.duplicate(m,m.controller)}
            }.frame(width:119)}
          }
-         if m.page == .home && isPro {
-           Label(L("MacBook Pro"),systemImage:"laptopcomputer").font(.system(size:12,weight:.medium)).foregroundStyle(Color.softInk)
+         if m.page == .home, let modelName = hardwareProfile.displayName {
+           Label(L(modelName),systemImage:"laptopcomputer").font(.system(size:12,weight:.medium)).foregroundStyle(Color.softInk)
          }
        }.frame(height:32)
        switch m.page{
@@ -146,7 +180,7 @@ struct Home:View{
     if m.lid==true {
       Label(L("Wake remains enabled after the app exits. Turn it off before putting the Mac in a bag, or at least leave the bag partially open."),systemImage:"exclamationmark.triangle").font(.callout).foregroundStyle(Color.softInk)
     }
-    if isPro{
+    if fanControlAvailable{
       HStack{
         Sub(L("Live monitor"));Spacer()
         Button{m.page = .curve}label:{HStack(spacing:4){Text(L("Fan curve"));Image(systemName:"chevron.right").font(.caption)}}.buttonStyle(.plain).foregroundStyle(Color.softInk)
@@ -202,55 +236,57 @@ struct SensorSelect:View{
 struct DisplayPage:View{
  @EnvironmentObject var m:EditorModel
  var body:some View{
-  ScrollView{
-   VStack(alignment:.leading,spacing:14){
-    Surface{
-      ZStack{
+  if fanControlAvailable {
+   ScrollView{
+    VStack(alignment:.leading,spacing:14){
+     Surface{
+       ZStack{
 
-        HStack(spacing:15){
-         Text(L("Menu bar preview")).font(.system(size:13,weight:.medium))
-         Spacer()
          HStack(spacing:15){
-          if !m.barTitle.isEmpty,let image=barImage(m.barTitle,compact:false){
-            Image(nsImage:image).renderingMode(.template)
-          }else{Image(systemName:m.lid==true ? "sun.max.fill":"laptopcomputer")}
-          Image(systemName:"wifi");Image(systemName:"battery.75")
-          Text(Date(),style:.time).fontWeight(.medium)
-         }.padding(.horizontal,15).frame(height:38).background(.regularMaterial,in:Capsule()).overlay(Capsule().stroke(Color.rule))
-        }.padding(18)
-      }
+          Text(L("Menu bar preview")).font(.system(size:13,weight:.medium))
+          Spacer()
+          HStack(spacing:15){
+           if !m.barTitle.isEmpty,let image=barImage(m.barTitle,compact:false){
+             Image(nsImage:image).renderingMode(.template)
+           }else{Image(systemName:m.lid==true ? "sun.max.fill":"laptopcomputer")}
+           Image(systemName:"wifi");Image(systemName:"battery.75")
+           Text(Date(),style:.time).fontWeight(.medium)
+          }.padding(.horizontal,15).frame(height:38).background(.regularMaterial,in:Capsule()).overlay(Capsule().stroke(Color.rule))
+         }.padding(18)
+       }
+     }
+     Sub(L("Displayed content"))
+     Surface{
+       Row("thermometer.medium",L("Temperature source")){
+         SensorSelect(keys:m.sensors,current:m.bar.sensor,canHide:true){s in m.change{$0.sensor=s}}
+       }
+       Line()
+       Row("fan",L("Fan speed")){
+         Picker(L("Fan speed"),selection:Binding(get:{m.bar.fan},set:{s in m.change{$0.fan=s}})){
+           Text(L("Hide fan speed")).tag("off")
+           ForEach(m.readings,id:\.id){f in Text(fanLabel(f.id,m.readings.count)).tag(String(f.id))}
+           if m.readings.count>1 {Text(L("Show both fans")).tag("both")}
+           Text(L("Highest current speed")).tag("fast")
+         }.labelsHidden().frame(width:183)
+       }
+     }
+     Sub(L("Units"))
+     Surface{
+       Row("ruler",L("Show menu bar units"),L("Turning this off hides units beside the numbers.")){
+         Flip(L("Show menu bar units"),m.bar.units){on in m.change{$0.units=on}}
+       }
+       Line()
+       Row("thermometer",L("Temperature unit")){
+         Picker(L("Temperature unit"),selection:Binding(get:{m.scale},set:{unit in m.change{$0.scale=unit}})){
+           ForEach(Scale.allCases,id:\.self){s in Text(s.label).tag(s)}
+         }.pickerStyle(.segmented).frame(width:193).labelsHidden()
+       }
+       Line()
+       Row("gauge.medium",L("Speed unit")){Text(L("RPM")).foregroundStyle(Color.softInk)}
+     }
+     Text(L("The temperature unit is also used in the curve editor. Changing the menu bar sensor does not change the control source."))
+        .foregroundStyle(Color.softInk).font(.callout).padding(.leading,4)
     }
-    Sub(L("Displayed content"))
-    Surface{
-      Row("thermometer.medium",L("Temperature source")){
-        SensorSelect(keys:m.sensors,current:m.bar.sensor,canHide:true){s in m.change{$0.sensor=s}}
-      }
-      Line()
-      Row("fan",L("Fan speed")){
-        Picker(L("Fan speed"),selection:Binding(get:{m.bar.fan},set:{s in m.change{$0.fan=s}})){
-          Text(L("Hide fan speed")).tag("off")
-          ForEach(m.readings,id:\.id){f in Text(fanLabel(f.id,m.readings.count)).tag(String(f.id))}
-          if m.readings.count>1 {Text(L("Show both fans")).tag("both")}
-          Text(L("Highest current speed")).tag("fast")
-        }.labelsHidden().frame(width:183)
-      }
-    }
-    Sub(L("Units"))
-    Surface{
-      Row("ruler",L("Show menu bar units"),L("Turning this off hides units beside the numbers.")){
-        Flip(L("Show menu bar units"),m.bar.units){on in m.change{$0.units=on}}
-      }
-      Line()
-      Row("thermometer",L("Temperature unit")){
-        Picker(L("Temperature unit"),selection:Binding(get:{m.scale},set:{unit in m.change{$0.scale=unit}})){
-          ForEach(Scale.allCases,id:\.self){s in Text(s.label).tag(s)}
-        }.pickerStyle(.segmented).frame(width:193).labelsHidden()
-      }
-      Line()
-      Row("gauge.medium",L("Speed unit")){Text(L("RPM")).foregroundStyle(Color.softInk)}
-    }
-    Text(L("The temperature unit is also used in the curve editor. Changing the menu bar sensor does not change the control source."))
-       .foregroundStyle(Color.softInk).font(.callout).padding(.leading,4)
    }
   }
  }
@@ -272,7 +308,7 @@ struct General:View{
      Line()
      Row("macwindow",L("Keep running after closing the window")){Text(L("Enabled")).foregroundStyle(Color.softInk)}
     }
-    if isPro{
+    if fanControlAvailable{
       Sub(L("Fans and sensors"))
       Surface{
         Row("lock.shield",L("Fan control helper")){
@@ -309,7 +345,7 @@ struct FanControls: View {
   var compact=false
 
   var body: some View {
-    if m.fanMode.showsPicker {
+    if fanControlAvailable && m.fanMode.showsPicker {
       let behavior = fanControlBehavior(enabled:m.enabled, onlyClosed:m.onlyClosed, preset:m.name)
       if compact {
         // English labels need more room than the icon and title leave in the
@@ -352,7 +388,7 @@ struct FanControls: View {
         Text(m.stateText).font(compact ? .caption:.body).foregroundStyle(Color.softInk)
           .fixedSize(horizontal:false,vertical:true).padding(.horizontal,compact ? 15:0).padding(.bottom,compact ? 10:0)
       }
-    } else {
+    } else if fanControlAvailable {
       VStack(alignment:.leading,spacing:8) {
         Label(m.fanNotice,systemImage:m.fanMode == .retrying ? "arrow.clockwise" : "exclamationmark.triangle")
           .font(.system(size:14,weight:.semibold))
@@ -415,14 +451,16 @@ struct Curves:View{
  @EnvironmentObject var m:EditorModel
  let compact:Bool
  var body:some View{
-   VStack(alignment:.leading,spacing:14){
-     FanControls()
-     Divider()
-     if let draft=m.draft {
-       FanPanel(d:draft,compact:compact).id(ObjectIdentifier(draft))
-     }else{
-       if m.fanMode.showsPicker { Text(L("No usable fans detected.")).foregroundStyle(Color.softInk) }
-       Spacer()
+   if fanControlAvailable {
+     VStack(alignment:.leading,spacing:14){
+       FanControls()
+       Divider()
+       if let draft=m.draft {
+         FanPanel(d:draft,compact:compact).id(ObjectIdentifier(draft))
+       }else{
+         if m.fanMode.showsPicker { Text(L("No usable fans detected.")).foregroundStyle(Color.softInk) }
+         Spacer()
+       }
      }
    }
  }

@@ -19,7 +19,7 @@ The mock suite covers the following cases.
 - Text entry, dragging, fixed-speed round trips, undo, legacy backup, concurrent edits, and Celsius/Fahrenheit changes. System automatic mode saves presets without taking over the fans.
 - One shared target with independent hardware limits. The suite covers foreign manual mode, delayed controller reads, one-sided write failure, timeouts, sustained zero RPM, sensor loss, CPU and GPU thermal protection. It does not intentionally stall or overheat hardware.
 - Unknown lid state, an offline internal display, an external display, brightness write failure, reconnection, handing control back before sleep, and reacquiring it after wake.
-- The scope of one-time administrator authorization, cancellation without side effects, and separate actions for the Quick menu settings button and the main-window button.
+- The scope of one-time administrator authorization, native Touch ID or password fallback when macOS offers it, cancellation without side effects, and separate actions for the Quick menu settings button and the main-window button.
 
 ## Hardware steps
 
@@ -49,7 +49,7 @@ MacBookPro18,3, macOS 27.2.1, on power, internal display only, Owlid 0.7.1 build
 
 Earlier 0.6.1 closed-lid records remain in historical build logs. This table records the current 0.7.1 acceptance evidence.
 
-Real lid transitions use the existing privileged fan-write component. High-temperature protection and stall behavior are validated with simulated inputs only. Other Mac models, long battery sessions, and external-display hardware combinations remain outside this record and should be checked on the target build before a wider release.
+Real lid transitions use the existing privileged fan-write component. High-temperature protection and stall behavior are validated with simulated inputs only. MacBook Air and MacBook Neo are intentionally lid-only and do not expose fan control. Their closed-lid wake path, long battery sessions, and external-display combinations should be checked on the target build before a wider release.
 
 ## Distribution
 
