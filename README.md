@@ -33,6 +33,8 @@ Owlid keeps an Apple silicon MacBook useful with the lid closed. On supported Ma
 - English and Simplified Chinese interface
 - Touch ID support through the native macOS authorization dialog when available
 
+![Owlid menu bar controls](assets/marketing/lid-control.png)
+
 ## Supported hardware
 
 | MacBook model | Closed-lid control | Fan control |
@@ -45,16 +47,22 @@ Fan control is intentionally hidden when Owlid cannot identify supported fan har
 
 ## Install
 
-Download the latest build from [Releases](https://github.com/Ethan-Zh0u/Owlid/releases), or build Owlid from source.
+### Download the app
 
-Owlid is a native Swift and AppKit application. It requires Xcode Command Line Tools, macOS 13 or later, and an Apple silicon Mac.
+Download the latest [Release](https://github.com/Ethan-Zh0u/Owlid/releases), unzip it, move `Owlid.app` to Applications, and open it. The release build does not require Xcode or Xcode Command Line Tools.
+
+The app is ad hoc signed and unnotarized, so macOS may ask you to approve it on first launch. Fan control may request one-time administrator approval to install its restricted helper.
+
+### Build from source
+
+Owlid is a native Swift and AppKit application. Building from source requires Xcode Command Line Tools, macOS 13 or later, and an Apple silicon Mac.
 
 ```sh
 ./build.sh
 open "dist/Owlid.app"
 ```
 
-The build creates an ad hoc signed application in `dist/Owlid.app`. The current build is unnotarized, so macOS may ask you to approve it on first launch. Fan control may request one-time administrator approval to install its restricted helper.
+The build creates the application in `dist/Owlid.app`.
 
 ## Lid behavior
 
