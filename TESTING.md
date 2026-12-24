@@ -38,16 +38,16 @@ The record contains the timestamp, lid angle, clamshell flag, system sleep flag,
 
 ## Recorded range
 
-MacBookPro18,3, macOS 27.2.1, on power, internal display only, Owlid 0.7.1 build 14. The current build has been checked through open-lid release, closed-lid takeover, reopening release, package verification, and mock regression.
+MacBookPro18,3, macOS 27.2.1, on power, internal display only, Owlid 0.7.2 build 15. The current build has been checked through open-lid release, closed-lid takeover, reopening release, package verification, and mock regression.
 
 | Scenario | Observation |
 | --- | --- |
 | Lid open | Both fans reported `mode=0`, target speed `0`, and actual speed returned to `0`. Owlid reported macOS system automatic control. |
 | Curve control while closed | Sixteen consecutive stable samples reported `closed=1`. Both fans entered `mode=1`, followed the same curve target, and reached about 2,800 RPM. |
 | Lid reopened | The sensor returned to `closed=0`. Both fans returned to `mode=0`, targets returned to `0`, and actual RPM then fell. |
-| Auto-save and recovery | `./test.sh --mock` and the read-only hardware path passed. Coverage includes auto-save, linked fan control, foreign manual mode, conflicts, timeouts, abnormal readings, stall protection, system hand-back, and retry recovery. |
+| Auto-save and recovery | `./test.sh --mock` and the read-only hardware path passed. Coverage includes auto-save, linked fan control, foreign manual mode, conflicts, timeouts, abnormal readings, stall protection, system hand-back, retry recovery, and fixed quick-menu width during live updates. |
 
-Earlier 0.6.1 closed-lid records remain in historical build logs. This table records the current 0.7.1 acceptance evidence.
+Earlier 0.6.1 closed-lid records remain in historical build logs. This table records the current 0.7.2 acceptance evidence.
 
 Real lid transitions use the existing privileged fan-write component. High-temperature protection and stall behavior are validated with simulated inputs only. MacBook Air and MacBook Neo are intentionally lid-only and do not expose fan control. Their closed-lid wake path, long battery sessions, and external-display combinations should be checked on the target build before a wider release.
 
