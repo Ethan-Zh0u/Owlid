@@ -4,6 +4,7 @@
   <p>A macOS utility for closed-lid control and coordinated fan control on Apple silicon MacBooks.</p>
   <p>
     <a href="https://github.com/Ethan-Zh0u/Owlid/actions/workflows/macos.yml"><img src="https://img.shields.io/github/actions/workflow/status/Ethan-Zh0u/Owlid/macos.yml?style=for-the-badge&label=build" alt="Build status"></a>
+    <a href="https://github.com/Ethan-Zh0u/Owlid/releases"><img src="https://img.shields.io/github/v/release/Ethan-Zh0u/Owlid?style=for-the-badge&label=version" alt="Latest release"></a>
     <img src="https://img.shields.io/badge/Language-EN_%2F_ZH-6b6157?style=for-the-badge" alt="English and Simplified Chinese">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--2.0--or--later-4f6d5a?style=for-the-badge" alt="GPL-2.0-or-later"></a>
   </p>
