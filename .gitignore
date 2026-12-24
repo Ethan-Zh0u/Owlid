@@ -33,7 +33,6 @@ dist/
 
 # Local design iterations and generated resources
 /assets/AppIcon.icns
-/assets/OwlidMuse.png
 *.p12
 *.p8
 *.mobileprovision
