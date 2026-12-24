@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/README-icon.png" alt="Owlid icon" width="112">
+  <img src="assets/README-icon-macbook.png" alt="Owlid MacBook side-profile icon" width="112">
   <h1>Owlid</h1>
   <p>A macOS utility for closed-lid control and coordinated fan control on Apple silicon MacBooks.</p>
   <p>
@@ -34,6 +34,8 @@ Owlid keeps an Apple silicon MacBook useful with the lid closed. On supported Ma
 - Touch ID support through the native macOS authorization dialog when available
 
 ![Owlid menu bar controls](assets/marketing/lid-control.png)
+
+![Owlid fan curve controls](assets/marketing/fan-curve.png)
 
 ## Supported hardware
 
