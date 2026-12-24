@@ -49,7 +49,7 @@ Fan control is intentionally hidden when Owlid cannot identify supported fan har
 
 ### Download the app
 
-Download the latest [Release](https://github.com/Ethan-Zh0u/Owlid/releases), unzip it, move `Owlid.app` to Applications, and open it. The release build does not require Xcode or Xcode Command Line Tools.
+Download the latest [DMG release](https://github.com/Ethan-Zh0u/Owlid/releases), open it, and drag `Owlid.app` to Applications. The release build does not require Xcode or Xcode Command Line Tools. A ZIP package is also available on the same release page.
 
 The app is ad hoc signed and unnotarized, so macOS may ask you to approve it on first launch. Fan control may request one-time administrator approval to install its restricted helper.
 
