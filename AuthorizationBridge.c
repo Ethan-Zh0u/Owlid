@@ -76,7 +76,8 @@ int32_t owlid_run_authorized(const char *tool_path,
                                      &rights,
                                      prompt != NULL ? &environment : NULL,
                                      kAuthorizationFlagInteractionAllowed |
-                                         kAuthorizationFlagExtendRights,
+                                         kAuthorizationFlagExtendRights |
+                                         kAuthorizationFlagPreAuthorize,
                                      NULL);
     if (status != errAuthorizationSuccess) {
         AuthorizationFree(authorization, kAuthorizationFlagDestroyRights);
