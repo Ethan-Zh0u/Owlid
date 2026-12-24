@@ -26,9 +26,9 @@ func fakeSMC(_ args: [String]) -> SMCExecution? {
   case "-temps": return SMCExecution(output:"Tp0P [flt ] 65\nTg0D [flt ] 50",status:0)
   case "-sample":
     let fans = (0...1).map {
-      "风扇 \($0): 当前=\(zeroFan == $0 ? 0:2000) RPM 最小=1200 最大=\(5700+500*$0) 目标=\(registers["F\($0)Tg"]!)"
+      "Fan \($0): current=\(zeroFan == $0 ? 0:2000) RPM min=1200 max=\(5700+500*$0) target=\(registers["F\($0)Tg"]!)"
     }.joined(separator: "\n")
-    return SMCExecution(output: "风扇数量: \(registers["FNum"]!)\n" + fans + "\nTp0P [flt ] \(temp)\nTg0D [flt ] \(gpuTemp)", status: 0)
+    return SMCExecution(output: "Fan count: \(registers["FNum"]!)\n" + fans + "\nTp0P [flt ] \(temp)\nTg0D [flt ] \(gpuTemp)", status: 0)
   case "-r":
     let key=args[1]
     if let pending=pendingReads[key] {
@@ -133,12 +133,12 @@ func checkGlass() {
 
 func checkFanControlBehaviorText() {
   let active = fanControlBehavior(enabled:true, onlyClosed:true, preset:"balanced")
-  precondition(active.open == "macOS 系统自动控温")
-  precondition(active.closed == "按均衡（建议）曲线自动控温")
+  precondition(active.open == "macOS system thermal control")
+  precondition(active.closed == "Balanced (Recommended) curve control")
   let both = fanControlBehavior(enabled:true, onlyClosed:false, preset:"balanced")
-  precondition(both.open == both.closed && both.open.contains("均衡（建议）"))
+  precondition(both.open == both.closed && both.open.contains("Balanced (Recommended)"))
   let inactive = fanControlBehavior(enabled:false, onlyClosed:true, preset:"balanced")
-  precondition(inactive.open == "macOS 系统自动控温" && inactive.closed.contains("启用自定义后"))
+  precondition(inactive.open == "macOS system thermal control" && inactive.closed.contains("Enable custom control to use "))
   print("PASS clear open-lid / closed-lid fan behavior text")
 }
 func checkMuse() {
@@ -355,7 +355,7 @@ func runChecks(_ app: AppDelegate) {
   let line=[[45.0,2200],[90,5779]]
   let oldSides=["0":PerFan(mode:"curve",sensor:"cpu",curve:line),
                 "1":PerFan(mode:"curve",sensor:"Tp0P",curve:full)]
-  let old=Preset(description:"自定义预设",sensor:"cpu",fans:[0,1],curve:line,perFan:oldSides)
+  let old=Preset(description:"Custom preset",sensor:"cpu",fans:[0,1],curve:line,perFan:oldSides)
   let restored=old.unified(named:"balanced")
   precondition(restored.curve==full && restored.sensor=="cpu" && restored.perFan==nil)
   var mixed=old
@@ -431,7 +431,7 @@ func runChecks(_ app: AppDelegate) {
   precondition(registers["F0Md"]==1 && !c.verifiedAuto)
   let beforeRecovery=writes
   model.selectFanMode(.custom)
-  precondition(!c.enabled && writes==beforeRecovery && model.fanMode == .manual && model.fanNotice.contains("左侧风扇") && model.stateText.contains("RPM"))
+  precondition(!c.enabled && writes==beforeRecovery && model.fanMode == .manual && model.fanNotice.contains("Left fan") && model.stateText.contains("RPM"))
   let approved=c.unownedManual
   mockConflict=true
   precondition(!c.recoverManual(approved) && writes==beforeRecovery)
@@ -483,7 +483,7 @@ func runChecks(_ app: AppDelegate) {
     rejectKey=key
     c.start()
     precondition(!c.enabled && c.verifiedAuto && c.lastTarget.isEmpty)
-    precondition(c.problem?.contains(key=="F0Md" ? "左侧" : "右侧")==true)
+    precondition(c.problem?.contains(key=="F0Md" ? "Left" : "Right")==true)
   }
   rejectKey=nil
   lagReads=9
@@ -583,7 +583,7 @@ func runChecks(_ app: AppDelegate) {
   precondition(c.enabled)
   clock=22
   c.tick()
-  precondition(c.verifiedAuto && c.problem?.contains("右侧")==true)
+  precondition(c.verifiedAuto && c.problem?.contains("Right")==true)
   zeroFan=nil
   c.uptime={ProcessInfo.processInfo.systemUptime}
   let damaged=Data("{".utf8)

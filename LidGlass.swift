@@ -212,7 +212,7 @@ final class LidGlass {
             guard let id = $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
             return CGDisplayIsBuiltin(id) != 0 && CGDisplayIsActive(id) != 0 && CGDisplayIsInMirrorSet(id) == 0
         }) else {
-            issue = "请使用未开启镜像的内置显示屏。"
+        issue = L("Use the built-in display without mirroring enabled.")
             return
         }
         panel = screen
@@ -247,7 +247,7 @@ final class LidGlass {
                 }
             } else {
                 self.removeOverlay()
-                self.issue = "暂时无法读取开合角度，仍可预览。"
+                self.issue = L("The lid angle is temporarily unavailable. Preview is still available.")
             }
             let delay: Double
             if self.motion.isClosed || self.demoStart != nil { delay = 0.09 }
@@ -282,7 +282,7 @@ final class LidGlass {
             if overlay == nil { overlay = GlassOverlay(screen: panel) }
             guard overlay?.show(current) == true else {
                 clear()
-                issue = "当前系统不支持渐变模糊。"
+                issue = L("This system does not support progressive blur.")
                 return
             }
         }

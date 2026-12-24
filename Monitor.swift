@@ -31,8 +31,8 @@ func otherController() -> Bool {
 }
 
 func fanLabel(_ id: Int, _ count: Int) -> String {
-  if count == 1 { return "内置风扇" }
-  return id == 0 ? "左侧风扇" : "右侧风扇"
+  if count == 1 { return L("Built-in fan") }
+  return id == 0 ? L("Left fan") : L("Right fan")
 }
 
 func temperatures(_ text: String) -> [String: Double] {
@@ -66,14 +66,14 @@ struct Thermal {
   }
   static func label(_ key: String) -> String {
     switch key {
-    case "cpu": return "CPU 最高温"
-    case "mean": return "CPU 平均温"
-    case "gpu": return "GPU 最高温"
-    case "off": return "不显示温度"
+    case "cpu": return L("CPU maximum")
+    case "mean": return L("CPU average")
+    case "gpu": return L("GPU maximum")
+    case "off": return L("Hide temperature")
     default:
-      let group = ["Tp": "CPU 性能核组", "Te": "CPU 能效核组", "Tg": "GPU", "TB": "电池"][
+      let group = ["Tp": L("CPU performance cores"), "Te": L("CPU efficiency cores"), "Tg": L("GPU"), "TB": L("Battery")][
         String(key.prefix(2))]
-      return group.map { "\($0) · \(key)" } ?? key
+      return group.map { "\($0) · \(key)" } ?? (L("Other · ") + String(key.prefix(2)))
     }
   }
   var choices: [String] {
@@ -82,25 +82,27 @@ struct Thermal {
 }
 
 func presetLabel(_ key:String)->String {
-  ["balanced":"均衡（建议）","silent":"静音","performance":"性能","full-blast":"全速"][key] ?? key
+  let label = ["balanced":"Balanced (Recommended)","silent":"Silent","performance":"Performance","full-blast":"Full speed"][key] ?? key
+  return L(label)
 }
 
 /// Explain both lid states in the same order everywhere in the UI.
 /// `enabled` describes whether Owlid is currently applying the selected curve.
 func fanControlBehavior(enabled:Bool, onlyClosed:Bool, preset:String) -> (open:String, closed:String) {
-  let curve = "按\(presetLabel(preset))曲线自动控温"
+  let curveKey = "\(presetLabel(preset)) curve control"
+  let curve = L(curveKey)
   if enabled {
-    return onlyClosed ? ("macOS 系统自动控温", curve) : (curve, curve)
+    return onlyClosed ? (L("macOS system thermal control"), curve) : (curve, curve)
   }
   return onlyClosed
-    ? ("macOS 系统自动控温", "启用自定义后\(curve)")
-    : ("macOS 系统自动控温", "启用自定义后\(curve)")
+    ? (L("macOS system thermal control"), L("Enable custom control to use ") + curve)
+    : (L("macOS system thermal control"), L("Enable custom control to use ") + curve)
 }
 
 enum Scale:String, Codable, CaseIterable {
   case celsius, fahrenheit
   var symbol:String { self == .celsius ? "°C" : "°F" }
-  var label:String { self == .celsius ? "摄氏度 °C" : "华氏度 °F" }
+  var label:String { self == .celsius ? L("Celsius °C") : L("Fahrenheit °F") }
   func show(_ value:Double)->Double { self == .celsius ? value : value*1.8+32 }
   func stored(_ value:Double)->Double { self == .celsius ? value : (value-32)*5/9 }
   func text(_ t:Double?,units:Bool=true)->String {
@@ -140,7 +142,7 @@ struct BarChoice: Codable, Equatable {
     let suffix=units ? " RPM" : ""
     switch fan {
     case "off": break
-    case "both": items.append("左\(rpm(0)) 右\(rpm(1))" + suffix)
+    case "both": items.append("\(L("Left"))\(rpm(0)) \(L("Right"))\(rpm(1))" + suffix)
     case "fast": items.append((fans.map(\.rpm).max().map { String(Int($0)) } ?? "—") + suffix)
     default: items.append(rpm(Int(fan) ?? -1) + suffix)
     }
@@ -170,41 +172,41 @@ extension AppDelegate {
       dest.addItem(withTitle: name, action: nil, keyEquivalent: "").submenu = child
       return child
     }
-    let temps = sub(menu, "温度来源")
-    option(temps, "不显示温度", "off", true)
+    let temps = sub(menu, L("Temperature source"))
+    option(temps, L("Hide temperature"), "off", true)
     for key in ["cpu", "mean", "gpu"] where c.catalog.contains(key) {
       option(temps, sensorTitle(key), key, true)
     }
     var groups = [String: NSMenu]()
     for key in c.catalog where key.utf8.count == 4 && key.first == "T" {
       let group =
-        ["Tp": "性能核组", "Te": "能效核组", "Tg": "GPU", "TB": "电池"][String(key.prefix(2))]
-        ?? "其他 · \(key.prefix(2))"
+        ["Tp": "Performance cores", "Te": "Efficiency cores", "Tg": "GPU", "TB": "Battery"][String(key.prefix(2))]
+        ?? L("Other · ") + String(key.prefix(2))
       if groups[group] == nil { groups[group] = sub(temps, group) }
       let m = groups[group]!
       if key == c.bar.sensor { m.supermenu?.items.first(where: { $0.submenu === m })?.state = .on }
       option(m, sensorTitle(key), key, true)
     }
-    let f = sub(menu, "风扇转速")
-    option(f, "不显示转速", "off", false)
+    let f = sub(menu, L("Fan speed"))
+    option(f, L("Hide fan speed"), "off", false)
     for info in c.lastFans {
       option(
         f, fanLabel(info.id, c.lastFans.count) + "   " + String(Int(info.rpm)) + " RPM",
         String(info.id), false)
     }
-    if c.lastFans.count == 2 { option(f, "左右同时显示", "both", false) }
-    option(f, "最高转速（实时）", "fast", false)
+    if c.lastFans.count == 2 { option(f, L("Show both fans"), "both", false) }
+    option(f, L("Highest current speed"), "fast", false)
     menu.addItem(.separator())
-    let units=menu.addItem(withTitle:"显示单位",action:#selector(changeUnits(_:)),keyEquivalent:"")
+    let units=menu.addItem(withTitle:L("Show units"),action:#selector(changeUnits(_:)),keyEquivalent:"")
     units.target=self
     units.state=c.bar.units ? .on:.off
-    let scaleMenu=sub(menu,"温度单位")
+    let scaleMenu=sub(menu,L("Temperature unit"))
     for scale in Scale.allCases {
       let i=scaleMenu.addItem(withTitle:scale.label,action:#selector(changeUnits(_:)),keyEquivalent:"")
       i.representedObject=scale.rawValue;i.target=self;i.state=c.bar.scale==scale ? .on:.off
     }
     menu.addItem(.separator())
-    let rescan = menu.addItem(withTitle: "重新检测传感器", action: #selector(scan), keyEquivalent: "")
+    let rescan = menu.addItem(withTitle: L("Rescan sensors"), action: #selector(scan), keyEquivalent: "")
     rescan.target = self
     displayItem.submenu = menu
   }
@@ -230,7 +232,7 @@ extension AppDelegate {
   }
   func commitBar(_ next:BarChoice){
     do { try next.save() } catch {
-      message("无法保存菜单栏设置")
+      message(L("Could not save menu bar settings"))
       return
     }
     controller.bar = next

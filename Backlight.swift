@@ -67,8 +67,8 @@ final class Backlight {
     holding=on
     #elseif !PREVIEW
     if on && assertion==0 {
-      let r=IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,IOPMAssertionLevel(kIOPMAssertionLevelOn),"合盖期间保持内屏唤醒" as CFString,&assertion)
-      if r != kIOReturnSuccess {assertion=0;issue="系统未允许阻止显示器闲置睡眠"}
+      let r=IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,IOPMAssertionLevel(kIOPMAssertionLevelOn),"Keep the internal display awake while the lid is closed" as CFString,&assertion)
+      if r != kIOReturnSuccess {assertion=0;issue=L("The system did not allow display idle sleep to be blocked")}
     } else if !on && assertion != 0 {IOPMAssertionRelease(assertion);assertion=0}
     #endif
   }
@@ -77,10 +77,10 @@ final class Backlight {
     dimmed=false
     issue=nil
     guard let prev=old else{return}
-    guard let p=panel() else {issue="等待内屏恢复连接";return}
+    guard let p=panel() else {issue=L("Waiting for the internal display to reconnect");return}
     if abs(p.brightness-prev)<0.01 || (write(prev,p) && abs((panel()?.brightness ?? -1)-prev)<0.03){
       old=nil;issue=nil;baseline=prev
-    } else {issue="亮度未恢复，请用键盘亮度键调节"}
+    } else {issue=L("Brightness was not restored. Use the keyboard brightness keys.")}
   }
   func run(_ c:Controller,awake:Bool){
     #if CHECKS
@@ -97,7 +97,7 @@ final class Backlight {
     if !enabled && old != nil {restore()}
     guard let p=panel() else {
       hold(false)
-      issue="内屏已离线或无法读取亮度，无法保证屏幕常亮"
+      issue=L("The internal display is offline or its brightness is unreadable. The display cannot be kept awake.")
       return
     }
     // Never keep an external display awake. The assertion is scoped to a
@@ -110,7 +110,7 @@ final class Backlight {
       if !hadBackup {old=baseline ?? p.brightness}
       guard write(0,p) else{
         if !hadBackup {old=nil}
-        issue="内屏未接受亮度调整"
+        issue=L("The internal display rejected the brightness change")
         return
       }
       dimmed=true
@@ -133,7 +133,7 @@ final class Backlight {
 
 extension AppDelegate {
   @objc func toggleDim(){
-    if !backlight.enabled && !backlight.available {message("内屏亮度暂时不可用");return}
+    if !backlight.enabled && !backlight.available {message(L("Internal display brightness is temporarily unavailable"));return}
     backlight.prefs.set(!backlight.enabled,forKey:"dimClosed")
     if !backlight.enabled {backlight.issue=nil;backlight.restore()}
     backlight.schedule(self)

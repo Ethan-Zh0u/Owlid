@@ -1,60 +1,144 @@
-# Owlid 0.7.1
+<div align="center">
+  <img src="Artwork/Owlid.png" alt="Owlid icon" width="128">
+  <h1>Owlid</h1>
+  <p>A focused macOS utility for closed-lid control, temperature curves, and coordinated fan control on Apple silicon MacBook Pro.</p>
+  <p>
+    <a href="https://github.com/Ethan-Zh0u/Owlid/actions/workflows/macos.yml"><img src="https://img.shields.io/github/actions/workflow/status/Ethan-Zh0u/Owlid/macos.yml?style=for-the-badge&label=build" alt="Build status"></a>
+    <a href="https://github.com/Ethan-Zh0u/Owlid/releases"><img src="https://img.shields.io/github/v/release/Ethan-Zh0u/Owlid?style=for-the-badge&label=version" alt="Latest release"></a>
+    <img src="https://img.shields.io/badge/Language-EN_%2F_%E4%B8%AD%E6%96%87-6b6157?style=for-the-badge" alt="English and Simplified Chinese">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--2.0--or--later-4f6d5a?style=for-the-badge" alt="GPL-2.0-or-later"></a>
+  </p>
+  <p>
+    <a href="#features">Features</a> ·
+    <a href="#build-and-run">Build and run</a> ·
+    <a href="#how-it-works">How it works</a> ·
+    <a href="#safety-and-limitations">Safety and limitations</a> ·
+    <a href="#license">License</a>
+  </p>
+</div>
 
-![Owlid 合盖控制与温度监测](assets/marketing/hero.png)
+<hr>
 
-Owlid 是一款面向 Apple 芯片 MacBook Pro 的本地 macOS 工具。它把合盖控制、温度监测和双风扇调速放在同一个界面里。开盖时可以交还 macOS 系统自动控温，合盖时按当前曲线联动两侧风扇。
+![Owlid closed-lid control](assets/marketing/hero.png)
 
-| 风扇曲线 | 合盖控制 |
-| --- | --- |
-| ![Owlid 风扇曲线](assets/marketing/fan-curve.png) | ![Owlid 合盖控制](assets/marketing/lid-control.png) |
+Owlid keeps the MacBook useful with the lid closed while giving you a clear, shared fan curve for both fans. Open the lid and macOS can resume its own thermal control. Close the lid and Owlid applies the saved curve automatically.
 
-适用 Apple 芯片 Mac 和 macOS 13 及以上。仅在识别为 MacBook Pro 时探测风扇，并开放温度和风扇功能。应用使用本地临时签名，未公证。
+## Features
 
-## 本地构建
+![Owlid fan curve editor](assets/marketing/fan-curve.png)
 
-安装 Xcode 命令行工具后，在源码根目录运行以下命令。无需安装原版 FanControl 或下载依赖。
+- Closed-lid control for Apple silicon MacBook Pro
+- A single temperature curve shared by both fans
+- Direct curve editing by dragging points on the chart
+- Per-fan hardware limits applied automatically by the controller
+- CPU maximum, CPU average, GPU maximum, or an individual sensor as the control source
+- System automatic control while open and curve-based control while closed
+- Menu bar readings for temperature and fan speed
+- Closed-lid wake, brightness, and glass effects in one settings window
+- Automatic saving with validation, undo, and recovery when a fan state changes
+- Touch ID support through the macOS authorization dialog when available
+
+![Owlid closed-lid fan control](assets/marketing/lid-control.png)
+
+## Build and run
+
+Owlid is a native Swift and AppKit application. It needs the Xcode Command Line Tools and a Mac with Apple silicon.
 
 ```sh
 ./build.sh
 open "dist/Owlid.app"
 ```
 
-运行 `./test.sh` 可以在独立目录测试。测试程序读取真实硬件，在模拟控制器中测试写入。标准测试场景为有可用 CPU 读数的双风扇 MacBook Pro。
+The build creates an ad hoc signed application in `dist/Owlid.app`. It does not install external packages. The app is currently distributed as an unnotarized build.
 
-在没有风扇的 Apple 芯片 Mac 或 CI 上，使用 `./test.sh --mock` 运行双风扇模拟回归。构建后运行 `./Tools/verify-package.sh` 检查解压包、临时签名、架构、资源、控制组件参数校验和 SHA-256。真机复测方法和发布限制见 [验收记录](TESTING.md)。
+## Tests
 
-## 使用
+Run the full test entry point from the repository root.
 
-- 点菜单栏图标或监测读数打开快捷面板，点「打开主界面」可以恢复已最小化的窗口或重新打开主窗口。菜单栏空间不足时，从主窗口左下角打开「快捷菜单」。
-- 默认在 Dock 中显示 Owlid。可在「通用设置 → 在 Dock 中显示图标」中切换，立即生效并记住选择。关闭窗口后菜单栏和后台功能继续运行。点 Dock 图标可再次打开主界面。
-- 「合盖保持唤醒」同时适用于插电与电池供电。开启时点阵角色睁眼挥手，之后偶尔眨眼。关闭后角色闭眼呼吸，Z 字缓缓上飘。开启 macOS「减少动态效果」后显示静态表情。这个选项调用 pmset -a disablesleep，退出应用后仍然有效。请先关闭再把电脑放进包里。
-- 开启「合盖保持唤醒」后，Owlid 在合盖且只有内屏在线时请求阻止显示器闲置睡眠。自动亮度仍可能降低屏幕亮度。接入外屏时不会阻止外屏闲置睡眠。「合盖亮度调至 0」在开启保持唤醒且内屏仍在线时生效，开盖后尝试恢复之前的亮度。系统仍可能停用内屏。若未恢复，请用亮度键调整。
-- 「合盖控制 → 合盖毛玻璃」默认关闭。点「预览」可以在整个内屏模拟一次合盖和开盖，约 3.6 秒后自动结束。壁纸、其他应用、菜单栏和 Dock 都在效果范围内。打开开关后跟随真实角度，无需开启「合盖保持唤醒」，关闭设置窗口后仍然有效。
-- 毛玻璃从 120° 开始计算。为避免微调时误触，从最近停稳的位置合下超过 8° 才显示。越靠近转轴越清晰，底部约 10% 始终清晰。开盖时逐渐恢复。停在大于 20° 的位置约 0.7 秒后，模糊会淡出，并以当前位置作为下一次合盖的起点。
-- 系统确认合盖或角度降至 3° 及以下时，Owlid 立即移除毛玻璃，避免遮挡远程桌面。合盖期间也会停止预览。重新开盖至 6° 及以上后恢复跟随，无需重新打开开关。
-- 自动跟随需要可读的开合角度传感器。仅作用于内屏，镜像或内屏停用时暂停，系统睡眠或锁屏期间不保证显示动效。毛玻璃使用 macOS 私有图层接口，无需录屏权限。若系统不支持，Owlid 会保持桌面清晰并提示原因。
-- 「菜单栏显示」可独立选择温度来源和风扇，设置 °C、°F 和是否显示单位，转速单位为 RPM。关闭两项读数后仍保留图标。主界面的实时监测温度会跟随当前温度曲线的调速依据，固定转速时显示 CPU 最高温。菜单栏温度来源仍可独立选择。温度单位也用于曲线编辑。
-- 从「快捷菜单 → 风扇」或「风扇曲线」选「系统自动」，将 Owlid 已接管的风扇交还给 macOS。已保存的曲线会保留。若出现「正在将风扇交还给 macOS」，请保持应用运行，等待自动重试。
-- 如出现「左侧风扇仍处于手动模式」等提示，先在其他调速工具中恢复自动并退出。若提示仍在，点「恢复系统自动」可解除手动转速，点「恢复并启用自定义」可继续按当前预设调速。确认后，Owlid 会重新检查模式和目标转速，遇到冲突、读数不完整或目标变化时停止操作。取消会保留原状态。硬件的模式读数无法说明由哪款软件设置。
-- 若检测到其他调速软件，或无法读取完整的风扇状态，Owlid 会显示具体原因和「重新检测」按钮。读数正常后，界面会自动恢复为「系统自动」和「自定义调速」两个选项。
-- 图表横轴通常显示到 110°C，更高读数会自动扩展。两端虚线表示超出曲线节点后沿用端点转速。单独选用探头时，其读数可能低于 CPU 最高温。「仅预览」表示图中数值未应用，「已设目标」显示实际下发并回读的目标值，风扇加减速需要时间。高温保护生效时，目标点会移到该风扇上限。
-- CPU 最高温和平均温根据可用 Tp、Te 传感器计算，GPU 最高温使用 Tg 组。它们代表可读探头的汇总值，和其他工具的核心映射可能不同。左右按上游双风扇编号 0、1 标注。未知传感器显示 SMC 键名。
-- 在「风扇曲线」选择温度曲线或固定转速，两侧使用同一设置。软件先算出一个转速，再限制在各风扇自身的硬件范围内。达到上限时左右可能不同。下方显示每个风扇的实际转速。
-- 拖动圆点，左右调温度，上下调转速。松手自动保存，输入框停顿约 0.32 秒或按回车后保存。增删节点、切换方式与温度来源会立即保存。只有开启自定义调速且满足合盖条件时才下发转速。无效输入不覆盖上次有效设置。点「撤销」可恢复前一次修改。要保留另一套参数，可先从预设菜单选择「复制为新预设」。
-- 拖动按当前温度单位的整数和 25 RPM 调整，不能越过相邻节点或硬件范围。右键点圆点可插入或删除节点，至少保留两个。节点间线性插值，两端沿用端点转速。温度必须严格递增，转速不能随温度上升而下降。小于约 80 RPM 的变化会被过滤，到达最高档时例外。
-- 旧版分侧预设会优先采用节点数最多的曲线。两侧曲线使用不同探头时改用 CPU 最高温。两侧都是固定转速时取较高值。读取不会改写文件，首次编辑旧预设时自动在配置目录备份原文件，名称以 presets-before-unified- 开头。切换至固定转速仍保留所有曲线节点。
-- 启动默认仅监测。保存预设时若已启用调速，新参数随即生效。退出其他风扇工具后，点击「自定义调速」。首次打开会提供一次性系统设置，也可以稍后在「通用设置 → 一次性授权…」中完成风扇组件安装，并保留当前合盖睡眠设置。macOS 若提供 Touch ID，可在系统授权窗口使用指纹，否则使用管理员密码。检测到 Macs Fan Control 或旧版 FanControl 时不会开启写入。
-- 「合盖时按曲线自动控温（开盖系统自动）」表示开盖时使用 macOS 系统自动控温，不使用 Owlid 曲线，合盖时按当前预设自动控温。关闭后，开盖和合盖都会按当前预设调速。新安装默认开启此模式，已有用户的选择会保留。风扇控制与合盖保持唤醒可分别设置。
-- 在正常退出、停止调速、系统即将睡眠或读数异常时尝试交还风扇。目标已确认后，若某侧持续至少 10 秒读到 0 RPM，Owlid 会暂停调速并尝试交还系统。开盖时由系统控制的风扇可以停转。已有预设文件无法解析时，程序会保留文件并暂停自定义调速。CPU 或 GPU 分组最高温达到 95°C 时，应用接管的风扇请求硬件上限。未公开的 SMC 键有机型差异，程序崩溃、被强制结束或硬件拒绝请求时无法保证恢复。初次启用请观察实时值。不要同时使用其他调速软件。
+```sh
+./test.sh
+```
 
-## 文件与来源
+For CI and Macs without fan hardware, use the dual-fan mock controller.
 
-配置位于 ~/Library/Application Support/LidControl/。首次使用复制旧版 ~/.config/fancontrol/ 下的预设和配置，之后独立保存。风扇写入复用上游受限的 setuid 组件路径 /Library/PrivilegedHelperTools/io.github.gmaxio.fancontrol.smc。仅监测无需安装。一次性授权只安装该组件并保留当前 `pmset` 睡眠值，未启用任何免密 sudo 规则。Touch ID 验证由 macOS 管理，Owlid 不读取或保存密码。
+```sh
+./test.sh --mock
+```
 
-基于 [gmaxio/FanControl](https://github.com/gmaxio/fancontrol/tree/6f2c195fa991b189311de7d787b2d5ee66e29ea5) 改造，按 GPL-2.0-or-later 分发。参见 LICENSE 和 NOTICE。
+Package verification checks the extracted app, ad hoc signature, architecture, resources, helper arguments, configuration validation, and SHA-256 output.
 
-角度读取和映射改自 [ClamShell](https://github.com/nthanhtin/ClamShell/tree/976f8999d7013792dd1aeb9280aca8c92424234f)，渐变模糊层改自 [SideEye](https://github.com/ishmael07/SideEye/tree/e82605ded630ae5453cfaa0bd43f86c97efd9cdd)。两者的 MIT 许可见 NOTICE。
+```sh
+./Tools/verify-package.sh
+```
 
-## 视觉资源
+The hardware test record is available in [TESTING.md](TESTING.md).
 
-构建时从 Artwork/Owlid.png 生成带透明边缘的 AppIcon.icns。[Owlid V7 角色设定与表情](Artwork/Character/README.md)包括两种比例的三视图、透明立绘、动作和呼吸原画。构建时通过 Artwork/Sprites.swift 生成主界面与快捷菜单两套点阵帧。唤醒、挥手、待机、入睡和呼吸使用离线补好的 60 帧/秒动画，动作停顿时不重复刷新。开启「减少动态效果」会显示静态表情。侧栏与快捷菜单用系统提供的 Georgia Bold Italic 显示 Owlid 字标。应用无需联网加载字体或插画。
+## How it works
+
+### Open lid and closed lid behavior
+
+With **Closed-lid curve control** enabled, Owlid follows this sequence.
+
+- **Open lid** uses macOS system thermal control. Owlid keeps the saved curve ready without applying it.
+- **Closed lid** enables the selected preset and computes one target RPM from the selected temperature source.
+- Each fan receives that target within its own hardware range, so the displayed RPM can differ between the two fans.
+
+Disable the option when the same Owlid curve should control the fans in both lid states. Fan control and closed-lid wake are independent settings.
+
+### Fan curves
+
+Choose **Temperature curve** or **Fixed speed**. A curve must contain at least two points. Temperature increases from left to right, and target speed cannot decrease as temperature rises. The chart extends its temperature range when a reading exceeds the usual 110°C view.
+
+Drag a point to change its temperature and target RPM. Changes save automatically after the gesture ends. Text fields remain available for precise input. Right-click a point to insert or remove a node. The editor prevents points from crossing and keeps RPM within the selected fan's hardware limits.
+
+The same curve drives both fans. Owlid calculates one target and clamps it independently for each fan. This keeps the user-facing logic unified while respecting different hardware ranges.
+
+### Fan state and recovery
+
+Owlid starts in monitoring mode. Select **Custom control** to enable fan writes. Select **System automatic** to return control to macOS while keeping the saved preset.
+
+If another fan utility is active, or if the controller cannot read a complete fan state, Owlid pauses writes and explains the detected condition. If a fan remains in manual mode, the app offers a recovery action to restore system automatic control. Owlid rechecks the state before applying a preset again.
+
+During normal exit, sleep, an abnormal reading, or a persistent zero-RPM reading, Owlid attempts to restore system control. If the process is force-terminated or the hardware rejects a request, macOS and the hardware firmware determine the final state.
+
+### Closed-lid tools
+
+- **Keep awake with lid closed** keeps the Mac running on power or battery. Close the setting before putting the Mac in a bag.
+- **Set internal display brightness to 0** takes effect while closed-lid wake is active and attempts to restore the previous brightness after opening.
+- **Lid glass** follows the lid angle and gradually blurs the internal display. It uses a private macOS layer interface and does not request Screen Recording permission.
+- **Menu bar display** lets you choose the temperature source, fan readings, temperature unit, and whether units are shown.
+
+Closed-lid wake calls `pmset -a disablesleep`, so the setting remains active after Owlid exits until you turn it off. When only the internal display is online, Owlid also requests that display idle sleep stays blocked. External displays keep their own idle-sleep behavior. macOS can still lower brightness or disable the internal display. If the previous brightness is not restored after opening, use the brightness keys.
+
+Lid glass starts calculating from 120 degrees. It waits for more than 8 degrees of movement from the last stable position before showing the effect. The area near the hinge stays clearer and the bottom 10 percent remains clear. When the lid stays above 20 degrees for about 0.7 seconds, the effect fades out and the current position becomes the next starting point. A confirmed closed lid or an angle of 3 degrees or less removes the effect immediately. Opening to 6 degrees or more resumes tracking.
+
+## Configuration and permissions
+
+Configuration lives in `~/Library/Application Support/LidControl/`. On first use, Owlid imports compatible presets from `~/.config/fancontrol/` and then maintains its own files.
+
+Fan writes use the restricted helper path `/Library/PrivilegedHelperTools/io.github.gmaxio.fancontrol.smc`, adapted from the upstream FanControl project. Monitoring works without installing the helper. The one-time authorization flow installs only this component and preserves the current macOS sleep settings. Touch ID is handled by macOS. Owlid never reads or stores the administrator password.
+
+## Safety and limitations
+
+- A CPU or GPU group maximum of 95°C raises an Owlid-controlled target to the relevant fan limit.
+- A fan that has been confirmed at 0 RPM for at least 10 seconds pauses custom control and starts the system-control recovery path.
+- A fan controlled by macOS may legitimately report 0 RPM while the lid is open.
+- A crashed or force-terminated process cannot guarantee a hand-back to macOS. The next launch checks the state before writing again.
+- Undocumented SMC keys vary by Mac model. Hardware or firmware can reject a request.
+- Run one fan utility at a time and watch the live temperature and RPM readings the first time you enable custom control.
+
+## Supported environment
+
+- Apple silicon MacBook Pro with readable fan sensors
+- macOS 13 or later
+- Fan control is exposed only after the hardware is identified as a supported MacBook Pro
+
+CPU maximum and average values are calculated from available `Tp` and `Te` sensors. GPU maximum uses the `Tg` group. These are summaries of readable sensors and may map differently from other monitoring tools. Fan labels follow the upstream two-fan identifiers `0` and `1`. Unknown sensors are shown by their SMC key.
+
+## Open-source components
+
+Owlid is adapted from [gmaxio/FanControl](https://github.com/gmaxio/fancontrol/tree/6f2c195fa991b189311de7d787b2d5ee66e29ea5). Lid-angle reading and mapping are adapted from [ClamShell](https://github.com/nthanhtin/ClamShell/tree/976f8999d7013792dd1aeb9280aca8c92424234). The progressive glass layer is adapted from [SideEye](https://github.com/ishmael07/SideEye/tree/e82605ded630ae5453cfaa0bd43f86c97efd9cdd). License notices are collected in [NOTICE](NOTICE).
+
+## License
+
+Owlid is distributed under the [GNU General Public License v2.0 or later](LICENSE).

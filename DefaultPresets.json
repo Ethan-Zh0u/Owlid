@@ -1,24 +1,24 @@
 {
   "balanced": {
-    "description": "均衡：低温安静，高温积极",
+    "description": "Balanced: quiet at low temperature, active at high temperature",
     "sensor": "TC0P",
     "curve": [[45, 2200], [60, 3000], [70, 4000], [80, 5000], [90, 10000]
     ]
   },
   "silent": {
-    "description": "静音优先：尽量低转",
+    "description": "Silent: keep speeds low",
     "sensor": "TC0P",
     "curve": [[55, 1800], [70, 2800], [80, 3600], [90, 10000]
     ]
   },
   "performance": {
-    "description": "性能优先：提前提高转速",
+    "description": "Performance: raise speed earlier",
     "sensor": "TC0P",
     "curve": [[40, 2600], [55, 3600], [65, 4600], [75, 10000]
     ]
   },
   "full-blast": {
-    "description": "全速运转",
+    "description": "Full speed",
     "sensor": "TC0P",
     "curve": [[0, 10000]
     ]

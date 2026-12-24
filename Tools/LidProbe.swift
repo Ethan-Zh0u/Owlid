@@ -53,9 +53,16 @@ func read(_ tool:String, _ args:[String]) -> String {
             fields += modes.map{read(smc,["-r",$0])}
             let samples=read(smc,["-sample"]+keys).split(separator:"\n")
             for id in 0...1 {
-                let row=samples.first{$0.hasPrefix("风扇 \(id):")}?.split(separator:" ") ?? []
-                for key in ["当前=","目标="] {
-                    fields.append(row.first{$0.hasPrefix(key)}.map{String($0.dropFirst(key.count))} ?? "")
+                // Both helper versions report current, minimum, maximum and
+                // target in that order, with different localized field names.
+                let fanID = String(id) + ":"
+                let rows = samples.map { $0.split(separator: " ") }
+                let row = rows.first { fields in
+                    fields.count == 7 && String(fields[1]) == fanID && fields[3] == "RPM"
+                }
+                for index in [2, 6] {
+                    let pair = row?[index].split(separator: "=", maxSplits: 1) ?? []
+                    fields.append(pair.count == 2 && Double(pair[1]) != nil ? String(pair[1]) : "")
                 }
             }
             let temps=samples.filter{$0.hasPrefix("Tp") || $0.hasPrefix("Te")}

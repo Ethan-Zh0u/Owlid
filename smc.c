@@ -22,8 +22,8 @@
 
 #define KERNEL_INDEX_SMC 2
 
-/* 命令值参考 exelban/stats 与 beltex/smc(适用于现代 macOS)
- * 旧版 smcFanControl 的 8/9/10/11/12/13 在新系统上会被静默忽略(返回全零) */
+/* Command values reference exelban/stats and beltex/smc(for modern macOS)
+ * the old smcFanControl values 8/9/10/11/12/13 are silently ignored on new systems (returning all zero) */
 #define SMC_CMD_READ_BYTES   5
 #define SMC_CMD_WRITE_BYTES  6
 #define SMC_CMD_READ_INDEX   8
@@ -81,7 +81,7 @@ static IOReturn SMCOpen(io_connect_t *conn)
     CFMutableDictionaryRef matching = IOServiceMatching("AppleSMC");
     io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, matching);
     if (service == IO_OBJECT_NULL) {
-        fprintf(stderr, "错误: 找不到 AppleSMC 服务\n");
+        fprintf(stderr, "ERROR: AppleSMC service not found\n");
         return kIOReturnError;
     }
     kern_return_t result = IOServiceOpen(service, mach_task_self(), 0, conn);
@@ -154,7 +154,7 @@ static IOReturn SMCReadKey(io_connect_t conn, const char *keyStr, SMCVal_t *val)
     return kIOReturnSuccess;
 }
 
-/* 写入前自动读取 keyinfo 获取类型与大小 */
+/* Read keyinfo before writing to obtain the type and size */
 static IOReturn SMCWriteKey(io_connect_t conn, const char *keyStr,
                             const uint8_t *data, uint32_t size)
 {
@@ -176,7 +176,7 @@ static IOReturn SMCWriteKey(io_connect_t conn, const char *keyStr,
     return kIOReturnSuccess;
 }
 
-/* ---------- 类型解码 ---------- */
+/* ---------- Type decoding ---------- */
 
 static float decode_fpe2(const uint8_t *b)
 {
@@ -188,7 +188,7 @@ static float decode_sp78(const uint8_t *b)
     return (int16_t)((uint16_t)b[0] << 8 | b[1]) / 256.0f;
 }
 
-/* flt 类型在现代 Mac 上为小端序(参考 exelban/stats) */
+/* flt values use little-endian order on modern Macs(based on exelban/stats) */
 static float decode_flt(const uint8_t *b)
 {
     float f;
@@ -256,7 +256,7 @@ static void print_value(SMCVal_t *val)
     }
 }
 
-/* ---------- 类型编码 ---------- */
+/* ---------- Type encoding ---------- */
 
 static int encode_value(const char *type, double v, uint8_t *out, uint32_t *size)
 {
@@ -270,7 +270,7 @@ static int encode_value(const char *type, double v, uint8_t *out, uint32_t *size
         *size = 2;
     } else if (strcmp(type, "flt ") == 0) {
         float f = (float)v;
-        memcpy(out, &f, 4); /* 小端序 */
+        memcpy(out, &f, 4); /* little-endian */
         *size = 4;
     } else if (strcmp(type, "ui8 ") == 0) {
         out[0] = (uint8_t)v;
@@ -293,13 +293,13 @@ static int encode_value(const char *type, double v, uint8_t *out, uint32_t *size
     return 0;
 }
 
-/* ---------- 命令实现 ---------- */
+/* ---------- Command implementation ---------- */
 
 static int cmd_list(io_connect_t conn, int thermal)
 {
     SMCVal_t val;
     if (SMCReadKey(conn, "#KEY", &val) != kIOReturnSuccess) {
-        fprintf(stderr, "错误: 无法读取键数量\n");
+        fprintf(stderr, "ERROR: could not read key count\n");
         return 1;
     }
     uint32_t total = ((uint32_t)(uint8_t)val.bytes[0] << 24) |
@@ -330,7 +330,7 @@ static int cmd_list(io_connect_t conn, int thermal)
             print_value(&v);
             printf("\n");
         } else {
-            printf("%-6s (不可读)\n", keyStr);
+            printf("%-6s (unreadable)\n", keyStr);
         }
     }
     return 0;
@@ -340,7 +340,7 @@ static int cmd_read(io_connect_t conn, const char *key)
 {
     SMCVal_t val;
     if (SMCReadKey(conn, key, &val) != kIOReturnSuccess) {
-        fprintf(stderr, "错误: 无法读取键 %s\n", key);
+        fprintf(stderr, "ERROR: could not read key %s\n", key);
         return 1;
     }
     print_value(&val);
@@ -352,10 +352,10 @@ static int cmd_info(io_connect_t conn, const char *key)
 {
     SMCKeyData_keyInfo_t ki;
     if (SMCReadKeyInfo(conn, key, &ki) != kIOReturnSuccess) {
-        fprintf(stderr, "错误: 键 %s 不存在\n", key);
+        fprintf(stderr, "ERROR: key %s does not exist\n", key);
         return 1;
     }
-    printf("%s: 类型=%c%c%c%c 大小=%u 属性=0x%02x\n", key,
+    printf("%s: type=%c%c%c%c size=%u attributes=0x%02x\n", key,
            (char)(ki.dataType >> 24), (char)(ki.dataType >> 16),
            (char)(ki.dataType >> 8), (char)(ki.dataType),
            ki.dataSize, ki.dataAttributes & 0xff);
@@ -365,8 +365,8 @@ static int cmd_info(io_connect_t conn, const char *key)
 static int cmd_write(io_connect_t conn, const char *key, double value)
 {
     /*
-     * 此程序会以 setuid root 安装。写入范围必须严格限制为风扇控制键，
-     * 避免任意本地进程借它修改电池、供电等无关 SMC 状态。
+     * This program is installed setuid root. The write surface must be restricted to fan-control keys,
+     * so local processes cannot use it to change unrelated SMC state such as battery or power.
      */
     int isTarget = key[0] == 'F' && key[1] >= '0' && key[1] <= '9' &&
                    key[2] == 'T' && key[3] == 'g';
@@ -378,11 +378,11 @@ static int cmd_write(io_connect_t conn, const char *key, double value)
     int isLegacyMask = strcmp(key, "FS! ") == 0;
 
     if (!(isTarget || isMode || isModeLower || isTestMode || isLegacyMask)) {
-        fprintf(stderr, "错误: 出于安全原因，只允许写入风扇控制键\n");
+        fprintf(stderr, "ERROR: only fan-control keys may be written for safety\n");
         return 1;
     }
     if (!isfinite(value)) {
-        fprintf(stderr, "错误: 写入值无效\n");
+        fprintf(stderr, "ERROR: invalid write value\n");
         return 1;
     }
     if (isTarget) {
@@ -394,25 +394,25 @@ static int cmd_write(io_connect_t conn, const char *key, double value)
             read_fan_rpm_limit(conn, key[1] - '0', "Mx", &maximum) != 0 ||
             minimum >= maximum || value < minimum || value > maximum) {
             if (minimum > 0 && maximum > 0)
-                fprintf(stderr, "错误: 风扇目标转速必须在 %.0f~%.0f RPM 之间\n",
+                fprintf(stderr, "ERROR: fan target RPM must be between %.0f and %.0f RPM\n",
                         minimum, maximum);
             else
-                fprintf(stderr, "错误: 无法确认风扇物理转速范围，拒绝写入\n");
+                fprintf(stderr, "ERROR: could not confirm the physical fan range, refusing the write\n");
             return 1;
         }
     }
     if ((isMode || isModeLower || isTestMode) && value != 0 && value != 1) {
-        fprintf(stderr, "错误: 模式值只能是 0 或 1\n");
+        fprintf(stderr, "ERROR: mode value must be 0 or 1\n");
         return 1;
     }
     if (isLegacyMask && (value < 0 || value > 255 || value != (int)value)) {
-        fprintf(stderr, "错误: 旧式风扇掩码必须是 0~255 的整数\n");
+        fprintf(stderr, "ERROR: legacy fan mask must be an integer from 0 to 255\n");
         return 1;
     }
 
     SMCKeyData_keyInfo_t ki;
     if (SMCReadKeyInfo(conn, key, &ki) != kIOReturnSuccess) {
-        fprintf(stderr, "错误: 键 %s 不存在\n", key);
+        fprintf(stderr, "ERROR: key %s does not exist\n", key);
         return 1;
     }
     char type[5] = { (char)(ki.dataType >> 24), (char)(ki.dataType >> 16),
@@ -424,15 +424,15 @@ static int cmd_write(io_connect_t conn, const char *key, double value)
         (!strcmp(type,"fpe2") && value > 16383.75) ||
         (!strcmp(type,"sp78") && value >= 128) ||
         encode_value(type, value, data, &size) != 0 || size != ki.dataSize) {
-        fprintf(stderr, "错误: 不支持写入类型 %s\n", type);
+        fprintf(stderr, "ERROR: write type is unsupported: %s\n", type);
         return 1;
     }
 
     if (SMCWriteKey(conn, key, data, size) != kIOReturnSuccess) {
-        fprintf(stderr, "错误: 写入 %s 失败(需要 root 权限)\n", key);
+        fprintf(stderr, "ERROR: write to %s failed (root privileges required)\n", key);
         return 1;
     }
-    printf("已写入 %s = %.2f\n", key, value);
+    printf("Wrote %s = %.2f\n", key, value);
     return 0;
 }
 
@@ -440,11 +440,11 @@ static int cmd_fans(io_connect_t conn)
 {
     SMCVal_t val;
     if (SMCReadKey(conn, "FNum", &val) != kIOReturnSuccess) {
-        fprintf(stderr, "错误: 无法读取风扇数量\n");
+        fprintf(stderr, "ERROR: could not read fan count\n");
         return 1;
     }
     int num = (uint8_t)val.bytes[0];
-    printf("风扇数量: %d\n", num);
+    printf("Fan count: %d\n", num);
     for (int i = 0; i < num; i++) {
         char kAc[5], kMn[5], kMx[5], kTg[5];
         snprintf(kAc, 5, "F%dAc", i);
@@ -465,7 +465,7 @@ static int cmd_fans(io_connect_t conn)
         if (SMCReadKey(conn, kTg, &v) == kIOReturnSuccess)
             tg = (strcmp(v.dataType, "flt ") == 0) ? decode_flt((uint8_t*)v.bytes)
                                                    : decode_fpe2((uint8_t*)v.bytes);
-        printf("风扇 %d: 当前=%.0f RPM 最小=%.0f 最大=%.0f 目标=%.0f\n",
+        printf("Fan %d: current=%.0f RPM min=%.0f max=%.0f target=%.0f\n",
                i, ac, mn, mx, tg);
     }
     return 0;
@@ -478,7 +478,7 @@ int main(int argc, char *argv[])
                        strcmp(argv[1], "-i") == 0 ||
                        strcmp(argv[1], "-w") == 0)) &&
         strlen(argv[2]) != 4) {
-        fprintf(stderr, "错误: SMC 键必须正好是 4 个字符\n");
+        fprintf(stderr, "ERROR: an SMC key must contain exactly 4 characters\n");
         return 1;
     }
     double writeValue = 0;
@@ -490,17 +490,17 @@ int main(int argc, char *argv[])
         if (errno || end == argv[3] || *end != '\0' || !isfinite(writeValue) ||
             writeValue < 0 || writeValue >= 30000 || writeValue != trunc(writeValue) ||
             (argv[2][2] == 'T' && argv[2][3] == 'g' && writeValue == 0)) {
-            fprintf(stderr, "错误: 写入值无效\n");
+            fprintf(stderr, "ERROR: invalid write value\n");
             return 1;
         }
     }
     if (isWrite && geteuid() != 0) {
-        fprintf(stderr, "错误: 写入需要安装 FanControl 控制组件\n");
+        fprintf(stderr, "ERROR: writing requires the FanControl helper to be installed\n");
         return 1;
     }
-    /* 读取不需要特权；setuid 安装后也立即永久降权。 */
+    /* Reads do not need privileges. A setuid process drops privileges immediately after installation. */
     if (!isWrite && geteuid() != getuid() && setuid(getuid()) != 0) {
-        fprintf(stderr, "错误: 无法降低读取进程权限\n");
+        fprintf(stderr, "ERROR: could not drop read-process privileges\n");
         return 1;
     }
 
@@ -533,12 +533,12 @@ int main(int argc, char *argv[])
         ret = cmd_write(conn, argv[2], writeValue);
     } else {
         fprintf(stderr,
-            "用法:\n"
-            "  smc -l              列出所有 SMC 键\n"
-            "  smc -r KEY          读取键值\n"
-            "  smc -w KEY VALUE    写入键值(需 root)\n"
-            "  smc -f              风扇信息汇总\n"
-            "  smc -i KEY          键信息\n");
+            "Usage:\n"
+            "  smc -l              list all SMC keys\n"
+            "  smc -r KEY          read a key value\n"
+            "  smc -w KEY VALUE    write a key value (root required)\n"
+            "  smc -f              summarize fan information\n"
+            "  smc -i KEY          key information\n");
     }
 
     SMCClose(conn);

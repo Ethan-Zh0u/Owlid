@@ -1,52 +1,56 @@
-# Owlid 真机验收与发布检查
+# Owlid hardware acceptance and release checks
 
-## 构建及回归
+## Build and regression
 
-在 Apple 芯片 Mac 的图形登录会话中执行。用普通用户运行，测试程序不会向真实风扇写入。
+Run these checks in a graphical login session on an Apple silicon Mac. Run them as a regular user. The test program does not write to real fans.
 
-    ./build.sh
-    ./Tools/verify-package.sh
-    ./test.sh --mock
-    ./test.sh
+```sh
+./build.sh
+./Tools/verify-package.sh
+./test.sh --mock
+./test.sh
+```
 
-前三步用于 GitHub Actions。最后一步在有两个风扇、能读取 CPU 温度的 MacBook Pro 上运行，读取真实硬件后改用模拟寄存器。测试文件与截图写在 .build 下。检查包会生成 dist/SHA256SUMS.txt。
+The first three commands are suitable for GitHub Actions. The final command runs on a MacBook Pro with two readable fans and a readable CPU temperature. It reads the real hardware and then uses simulated registers for write paths. Test files and screenshots go into `.build`. Package verification creates `dist/SHA256SUMS.txt`.
 
-模拟覆盖以下情况。
+The mock suite covers the following cases.
 
-- 将旧版左侧两点、右侧五点的预设读入统一编辑器，保留五点。用户主动保存的两点曲线仍为两点。
-- 逐字输入、拖动、固定转速往返、撤销、旧配置备份、并发改写、摄氏和华氏切换。系统自动时保存预设不接管风扇。
-- 两侧共用转速，分别限制在硬件范围内。覆盖手动状态冲突、控制组件延迟、单侧写入失败、超时、转速持续为零、探头失效、CPU 和 GPU 高温保护。避免人为堵转或过热。
-- 合盖状态未知、内屏离线、外屏、亮度写入失败、重连恢复、睡眠交还和唤醒后重新接管。
-- 一次性管理员授权的安全范围、授权取消后的无副作用结果，以及快捷菜单中齿轮设置和打开主界面的动作分离。
+- Importing an older preset with two points on one side and five on the other, while keeping five points in the unified editor. A user-saved two-point curve stays two points.
+- Text entry, dragging, fixed-speed round trips, undo, legacy backup, concurrent edits, and Celsius/Fahrenheit changes. System automatic mode saves presets without taking over the fans.
+- One shared target with independent hardware limits. The suite covers foreign manual mode, delayed controller reads, one-sided write failure, timeouts, sustained zero RPM, sensor loss, CPU and GPU thermal protection. It does not intentionally stall or overheat hardware.
+- Unknown lid state, an offline internal display, an external display, brightness write failure, reconnection, handing control back before sleep, and reacquiring it after wake.
+- The scope of one-time administrator authorization, cancellation without side effects, and separate actions for the Quick menu settings button and the main-window button.
 
-## 真机步骤
+## Hardware steps
 
-先记录电源、外接屏和原有选项。电脑放在通风的桌面上，先保存其他工作。运行下面的命令记录五分钟，每秒采样一次。采样器不会请求阻止睡眠。
+Record the power source, external displays, and existing settings first. Keep the Mac on a ventilated desk and save other work. The following command records five minutes of read-only samples once per second. The sampler does not request a sleep-prevention assertion.
 
-    ./Tools/probe.sh 300
+```sh
+./Tools/probe.sh 300
+```
 
-记录只包含时间、角度、合盖标志、系统睡眠开关、显示器状态、面板亮度、显示器唤醒断言、调暗偏好、风扇与温度读数。默认检查 /Applications/Owlid.app，可用 OWLID_APP 指定另一个安装位置。空白表示未读到数据。两侧读数按顺序采集，切换瞬间可能有一帧不同步。
+The record contains the timestamp, lid angle, clamshell flag, system sleep flag, display state, panel brightness, display wake assertion, dim preference, fan readings, and temperature readings. It checks `/Applications/Owlid.app` by default. Set `OWLID_APP` to use another installation. Blank fields mean that a value was unavailable. The two fan rows are read in order, so one sample can be temporarily out of sync during a transition.
 
-1. 启用自定义调速与「仅合盖时调速」，开盖时两侧 mode 应为 0。打开合盖保持唤醒及亮度调至 0，合盖 15 秒再打开。检查两侧进入 mode 1、实际 RPM 上升，开盖后自动恢复亮度和 mode 0。
-2. 关闭亮度调至 0，保持唤醒，再合盖。检查采样连续、内屏在线、active 为 1、asleep 为 0、亮度非零。显示器唤醒断言仅在单独内屏时持有。开盖后断言应释放。亮度读数无法证明物理面板实际发光。
-3. 关闭「仅合盖时调速」和保持唤醒，确认两侧均已接管。合盖等待真正睡眠，再开盖解锁。核对 pmset -g log 中的 Clamshell Sleep 和 Wake 事件，睡前两侧应恢复自动，醒后再按当前曲线调速。仅屏幕熄灭不足以判定电脑睡眠。
-4. 正常退出，回读两侧 mode 0。重新启动默认仅监测。恢复原来的电源、亮度及调速设置。保持唤醒使用持久的系统设置，退出后仍可能开启。
+1. Enable **Custom control** and **Use the curve when closed**. With the lid open, both fan modes should be `0`. Enable closed-lid wake and closed-lid brightness `0`, close the lid for 15 seconds, and open it again. Both fans should enter mode `1` and their actual RPM should rise. After opening, brightness and both fan modes should return to their previous automatic state.
+2. Turn off closed-lid brightness `0` while keeping closed-lid wake enabled, then close the lid. Confirm that sampling continues, the internal display remains online, `active=1`, `asleep=0`, and brightness remains nonzero. The display wake assertion is held only when the internal display is the only display. Opening the lid should release it. A brightness reading cannot prove that the panel is physically emitting light.
+3. Turn off **Use the curve when closed** and closed-lid wake. Confirm that both fans are released. Close the lid and wait for actual system sleep, then open it and unlock the Mac. Check `pmset -g log` for the Clamshell Sleep and Wake events. Both fans should be automatic before sleep and should follow the selected curve again after wake. A display turning off is not enough evidence that the computer slept.
+4. Quit normally and read both fan modes again. A new launch should start in monitoring mode. Restore the original power, brightness, and fan settings. Closed-lid wake is a persistent system setting and can remain enabled after the app exits.
 
-## 已测范围
+## Recorded range
 
-MacBookPro18,3，macOS 27.2.1，接电、单内屏，Owlid 0.7.1 build 13。当前版本完成了开盖、合盖接管、重新开盖交还，以及构建包和模拟回归复验。
+MacBookPro18,3, macOS 27.2.1, on power, internal display only, Owlid 0.7.1 build 14. The current build has been checked through open-lid release, closed-lid takeover, reopening release, package verification, and mock regression.
 
-| 场景 | 观测 |
+| Scenario | Observation |
 | --- | --- |
-| 开盖 | 两侧 `mode=0`，目标转速为 0，实际转速回到 0。Owlid 显示「macOS 系统自动控温」。 |
-| 合盖后按曲线调速 | 连续 16 个稳定合盖样本为 `closed=1`，左右均进入 `mode=1`，目标转速按同一条曲线联动，实际转速约 2,800 RPM。 |
-| 重新开盖 | 传感器回到 `closed=0`，两侧恢复 `mode=0`，目标转速回到 0，实际转速随后下降。 |
-| 自动保存与异常恢复 | `./test.sh --mock` 和真机读取型 `./test.sh` 均通过，覆盖自动保存、双风扇联动、外部手动接管、冲突、超时、读数异常、停转保护、系统自动交还和恢复重试。 |
+| Lid open | Both fans reported `mode=0`, target speed `0`, and actual speed returned to `0`. Owlid reported macOS system automatic control. |
+| Curve control while closed | Sixteen consecutive stable samples reported `closed=1`. Both fans entered `mode=1`, followed the same curve target, and reached about 2,800 RPM. |
+| Lid reopened | The sensor returned to `closed=0`. Both fans returned to `mode=0`, targets returned to `0`, and actual RPM then fell. |
+| Auto-save and recovery | `./test.sh --mock` and the read-only hardware path passed. Coverage includes auto-save, linked fan control, foreign manual mode, conflicts, timeouts, abnormal readings, stall protection, system hand-back, and retry recovery. |
 
-此前 0.6.1 的三轮合盖测试记录仍保留在历史构建日志中，本表只记录当前 0.7.1 的验收证据。
+Earlier 0.6.1 closed-lid records remain in historical build logs. This table records the current 0.7.1 acceptance evidence.
 
-真实开合时使用原有的特权风扇写入组件。高温保护和堵转仅以模拟输入验证。未覆盖其他机型、长时间电池运行或外接屏真机组合。公开发布前需在目标构建复查这些差异。
+Real lid transitions use the existing privileged fan-write component. High-temperature protection and stall behavior are validated with simulated inputs only. Other Mac models, long battery sessions, and external-display hardware combinations remain outside this record and should be checked on the target build before a wider release.
 
-## 分发
+## Distribution
 
-本地包使用临时签名。包内签名验证通过不等于 Developer ID 签名、公证或 Gatekeeper 验收。源码和发布包应来自同一版本，随包提供 LICENSE、NOTICE 和对应源码。发布前应复核特权组件安装与升级流程，在独立设备验证授权取消、旧组件兼容及恢复。不要发布 .build、真机 CSV、个人配置或旧版 dist 文件。
+The local package uses an ad hoc signature. A valid package signature does not establish Developer ID signing, notarization, or Gatekeeper acceptance. The source and release package should come from the same version and include `LICENSE`, `NOTICE`, and the corresponding source. Before release, recheck privileged-component installation and upgrade behavior on a separate device, including authorization cancellation, compatibility with an older helper, and recovery. Do not publish `.build`, hardware CSV files, personal configuration, or old files from `dist`.

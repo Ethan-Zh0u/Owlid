@@ -65,7 +65,7 @@ struct Desk:View {
          Button{m.page=page}label:{
            HStack(spacing:10){
              Image(systemName:page.icon).frame(width:20).font(.system(size:15))
-             Text(page.rawValue).font(.system(size:14,weight:page == m.page ? .semibold:.regular))
+             Text(L(page.rawValue)).font(.system(size:14,weight:page == m.page ? .semibold:.regular))
              Spacer()
            }.padding(.horizontal,12).frame(height:37).contentShape(Rectangle())
            .background(page == m.page ? Color.typeInk.opacity(0.105):Color.clear,in:RoundedRectangle(cornerRadius:10))
@@ -75,33 +75,33 @@ struct Desk:View {
        Button{
          m.app.quick.show(m.app,nearButton:false)
        }label:{
-         HStack(spacing:10){Image(systemName:"menubar.arrow.up.rectangle").frame(width:20);Text("快捷菜单");Spacer();Image(systemName:"chevron.up.chevron.down").font(.caption)}
+         HStack(spacing:10){Image(systemName:"menubar.arrow.up.rectangle").frame(width:20);Text(L("Quick menu"));Spacer();Image(systemName:"chevron.up.chevron.down").font(.caption)}
            .contentShape(Rectangle()).padding(.horizontal,11).frame(height:35)
        }.buttonStyle(.plain)
        Divider().padding(.vertical,12).padding(.horizontal,9)
        HStack(spacing:8){
          Circle().fill(m.lid==true ? Color.warm:Color.secondary).frame(width:7,height:7)
-         Text(m.busy ? "等待系统授权" : m.lid == nil ? "状态未知":m.lid==true ? "合盖保持唤醒":"合盖允许睡眠")
+         Text(L(m.busy ? "Waiting for system authorization" : m.lid == nil ? "Status unknown":m.lid==true ? "Keep awake with lid closed":"Sleep allowed with lid closed"))
           .font(.system(size:12,weight:.medium)).foregroundStyle(Color.softInk)
        }.padding(.horizontal,10).padding(.bottom,22)
      }.padding(.horizontal,14).frame(width:182).background(Color.pane)
      Rectangle().fill(Color.rule).frame(width:0.65)
      VStack(alignment:.leading,spacing:17){
        HStack{
-         Text(m.page == .home ? "合盖，依然清醒" : m.page.rawValue).font(.system(size:22,weight:.semibold)).accessibilityAddTraits(.isHeader)
+         Text(L(m.page == .home ? "Awake with the lid closed" : m.page.rawValue)).font(.system(size:22,weight:.semibold)).accessibilityAddTraits(.isHeader)
          Spacer()
          if m.page == .curve && m.draft != nil {
-           HStack(spacing:7){Text("调速预设").foregroundStyle(Color.softInk)
+           HStack(spacing:7){Text(L("Fan preset")).foregroundStyle(Color.softInk)
            Menu(presetLabel(m.name)){
              ForEach(loadPresets().keys.sorted(),id:\.self){key in
                Button{m.preset(key)}label:{if key==m.name{Label(presetLabel(key),systemImage:"checkmark")}else{Text(presetLabel(key))}}
              }
              Divider()
-             Button("复制为新预设…"){SettingsWindowManager.shared.duplicate(m,m.controller)}
+             Button(L("Duplicate as new preset…")){SettingsWindowManager.shared.duplicate(m,m.controller)}
            }.frame(width:119)}
          }
          if m.page == .home && isPro {
-           Label("MacBook Pro",systemImage:"laptopcomputer").font(.system(size:12,weight:.medium)).foregroundStyle(Color.softInk)
+           Label(L("MacBook Pro"),systemImage:"laptopcomputer").font(.system(size:12,weight:.medium)).foregroundStyle(Color.softInk)
          }
        }.frame(height:32)
        switch m.page{
@@ -127,36 +127,36 @@ struct Home:View{
    VStack(alignment:.leading,spacing:18){
     OwlMark(lit:m.lid==true).frame(maxWidth:.infinity).frame(height:188)
     Surface{
-      Row("laptopcomputer","合盖保持唤醒",m.lid==nil ? "无法读取电源设置" : "合盖后继续运行。仅使用内屏时，同时阻止屏幕闲置睡眠。"){
+      Row("laptopcomputer",L("Keep awake with lid closed"),m.lid==nil ? L("Power settings are unavailable") : L("Keeps running with the lid closed. With only the internal display online, it also prevents display idle sleep.")){
         if m.busy{ProgressView().controlSize(.small)}
-        else{Flip("合盖保持唤醒",m.lid==true,m.setLid).disabled(m.lid==nil)}
+        else{Flip(L("Keep awake with lid closed"),m.lid==true,m.setLid).disabled(m.lid==nil)}
       }
       Line()
-      Row("sun.min","合盖时内屏亮度调至 0",m.dimIssue ?? (m.dim && m.lid != true ? "等待开启「合盖保持唤醒」。" : "仅在保持唤醒时生效，开盖后恢复亮度。")){
-        Flip("合盖亮度调至零",m.dim){_ in m.app.toggleDim()}
+      Row("sun.min",L("Set internal display brightness to 0 when closed"),m.dimIssue ?? (m.dim && m.lid != true ? L("Waiting for Keep awake with lid closed.") : L("Works while closed-lid wake is active and restores brightness after opening."))){
+        Flip(L("Set closed-lid brightness to zero"),m.dim){_ in m.app.toggleDim()}
       }
       Line()
-      Row("circle.lefthalf.filled","合盖毛玻璃",m.glassIssue ?? "整个内屏随合盖渐渐虚化，转轴附近保持清晰。"){
-        Button("预览"){m.app.previewGlass()}
-          .controlSize(.small).help("在内屏模拟一次合盖和开盖")
-          .accessibilityLabel("预览合盖毛玻璃")
-        Flip("合盖毛玻璃",m.glass,m.app.setGlass)
+      Row("circle.lefthalf.filled",L("Lid glass"),m.glassIssue ?? L("Gradually blurs the internal display as the lid closes while keeping the hinge area clear.")){
+        Button(L("Preview")){m.app.previewGlass()}
+          .controlSize(.small).help(L("Simulate one close and open cycle on the internal display"))
+          .accessibilityLabel(L("Preview lid glass"))
+        Flip(L("Lid glass"),m.glass,m.app.setGlass)
       }
     }
     if m.lid==true {
-      Label("退出应用后仍保持唤醒。放入包中前请先关闭。",systemImage:"exclamationmark.triangle").font(.callout).foregroundStyle(Color.softInk)
+      Label(L("Wake remains enabled after the app exits. Turn it off before putting the Mac in a bag, or at least leave the bag partially open."),systemImage:"exclamationmark.triangle").font(.callout).foregroundStyle(Color.softInk)
     }
     if isPro{
       HStack{
-        Sub("实时监测");Spacer()
-        Button{m.page = .curve}label:{HStack(spacing:4){Text("风扇曲线");Image(systemName:"chevron.right").font(.caption)}}.buttonStyle(.plain).foregroundStyle(Color.softInk)
+        Sub(L("Live monitor"));Spacer()
+        Button{m.page = .curve}label:{HStack(spacing:4){Text(L("Fan curve"));Image(systemName:"chevron.right").font(.caption)}}.buttonStyle(.plain).foregroundStyle(Color.softInk)
       }
       VStack(spacing:0){
        Line()
        HStack(spacing:0){
          let controlSensor = m.draft?.mode == "curve" ? m.controlSensor : nil
          let temperatureKey = controlSensor ?? "cpu"
-         let temperatureLabel = controlSensor.map { "调速依据 · \(Thermal.label($0))" } ?? "温度监测 · CPU 最高温"
+         let temperatureLabel = controlSensor.map { L("Control source") + " · " + Thermal.label($0) } ?? L("Temperature monitor · CPU maximum")
          metric("thermometer.medium",temperatureLabel,m.scale.text(m.thermal.read(temperatureKey)))
          ForEach(m.readings,id:\.id){fan in
            Divider().frame(height:39)
@@ -165,7 +165,7 @@ struct Home:View{
        }.padding(.vertical,19)
       }
     }
-    Text("合盖后，macOS 仍可能停用内置显示屏。").font(.system(size:12)).foregroundStyle(Color.softInk).padding(.leading,4)
+    Text(L("macOS can still disable the internal display after the lid closes.")).font(.system(size:12)).foregroundStyle(Color.softInk).padding(.leading,4)
    }.padding(.bottom,6)
   }.scrollIndicators(.hidden)
  }
@@ -189,7 +189,7 @@ struct SensorSelect:View{
      ForEach(keys.filter{!$0.hasPrefix("T")},id:\.self){key in entry(key)}
      Divider()
      ForEach(groups.keys.sorted(),id:\.self){group in
-       Menu(["Tp":"性能核组","Te":"能效核组","Tg":"GPU","TB":"电池"][group] ?? "其他 · "+group){
+      Menu(L(["Tp":"Performance cores","Te":"Efficiency cores","Tg":"GPU","TB":"Battery"][group] ?? "Other · "+group)){
          ForEach(groups[group] ?? [],id:\.self){key in entry(key)}
        }
      }
@@ -208,7 +208,7 @@ struct DisplayPage:View{
       ZStack{
 
         HStack(spacing:15){
-         Text("菜单栏预览").font(.system(size:13,weight:.medium))
+         Text(L("Menu bar preview")).font(.system(size:13,weight:.medium))
          Spacer()
          HStack(spacing:15){
           if !m.barTitle.isEmpty,let image=barImage(m.barTitle,compact:false){
@@ -220,36 +220,36 @@ struct DisplayPage:View{
         }.padding(18)
       }
     }
-    Sub("显示内容")
+    Sub(L("Displayed content"))
     Surface{
-      Row("thermometer.medium","温度来源"){
+      Row("thermometer.medium",L("Temperature source")){
         SensorSelect(keys:m.sensors,current:m.bar.sensor,canHide:true){s in m.change{$0.sensor=s}}
       }
       Line()
-      Row("fan","风扇转速"){
-        Picker("风扇转速",selection:Binding(get:{m.bar.fan},set:{s in m.change{$0.fan=s}})){
-          Text("不显示转速").tag("off")
+      Row("fan",L("Fan speed")){
+        Picker(L("Fan speed"),selection:Binding(get:{m.bar.fan},set:{s in m.change{$0.fan=s}})){
+          Text(L("Hide fan speed")).tag("off")
           ForEach(m.readings,id:\.id){f in Text(fanLabel(f.id,m.readings.count)).tag(String(f.id))}
-          if m.readings.count>1 {Text("同时显示左右风扇").tag("both")}
-          Text("实时最高转速").tag("fast")
+          if m.readings.count>1 {Text(L("Show both fans")).tag("both")}
+          Text(L("Highest current speed")).tag("fast")
         }.labelsHidden().frame(width:183)
       }
     }
-    Sub("单位")
+    Sub(L("Units"))
     Surface{
-      Row("ruler","菜单栏显示单位","关闭后仅隐藏数字旁的单位。"){
-        Flip("菜单栏显示单位",m.bar.units){on in m.change{$0.units=on}}
+      Row("ruler",L("Show menu bar units"),L("Turning this off hides units beside the numbers.")){
+        Flip(L("Show menu bar units"),m.bar.units){on in m.change{$0.units=on}}
       }
       Line()
-      Row("thermometer","温度单位"){
-        Picker("温度单位",selection:Binding(get:{m.scale},set:{unit in m.change{$0.scale=unit}})){
+      Row("thermometer",L("Temperature unit")){
+        Picker(L("Temperature unit"),selection:Binding(get:{m.scale},set:{unit in m.change{$0.scale=unit}})){
           ForEach(Scale.allCases,id:\.self){s in Text(s.label).tag(s)}
         }.pickerStyle(.segmented).frame(width:193).labelsHidden()
       }
       Line()
-      Row("gauge.medium","转速单位"){Text("RPM").foregroundStyle(Color.softInk)}
+      Row("gauge.medium",L("Speed unit")){Text(L("RPM")).foregroundStyle(Color.softInk)}
     }
-    Text("温度单位也会用于曲线编辑。更换菜单栏传感器不会改变调速依据。")
+    Text(L("The temperature unit is also used in the curve editor. Changing the menu bar sensor does not change the control source."))
        .foregroundStyle(Color.softInk).font(.callout).padding(.leading,4)
    }
   }
@@ -260,36 +260,46 @@ struct General:View{
  var body:some View{
   ScrollView{
    VStack(alignment:.leading,spacing:12){
-    Sub("启动与运行")
+    Sub(L("Startup and runtime"))
     Surface{
-     Row("power","登录时自动启动","登录后在后台启动，不自动打开主界面。"){
-       Flip("登录时自动启动",m.login){_ in m.app.toggleLogin()}
+     Row("power",L("Launch at login"),L("Starts in the background at login without opening the main window.")){
+       Flip(L("Launch at login"),m.login){_ in m.app.toggleLogin()}
      }
      Line()
-     Row("dock.rectangle","在 Dock 中显示图标","关闭后仍可从菜单栏打开主界面。"){
-       Flip("在 Dock 中显示图标",m.dockIcon,m.app.setDockIcon)
+     Row("dock.rectangle",L("Show icon in Dock"),L("The main window remains available from the menu bar when this is off.")){
+       Flip(L("Show icon in Dock"),m.dockIcon,m.app.setDockIcon)
      }
      Line()
-     Row("macwindow","关闭窗口后继续运行"){Text("已开启").foregroundStyle(Color.softInk)}
+     Row("macwindow",L("Keep running after closing the window")){Text(L("Enabled")).foregroundStyle(Color.softInk)}
     }
     if isPro{
-      Sub("风扇与传感器")
+      Sub(L("Fans and sensors"))
       Surface{
-        Row("lock.shield","风扇控制组件"){
-          if writableSMCPath != nil {Label("已安装",systemImage:"checkmark.circle").foregroundStyle(Color.softInk)}
-          else {Button("一次性授权…"){m.app.authorizeSystemSetup()}.help("一次授权安装风扇组件并保留当前合盖睡眠设置")}
+        Row("lock.shield",L("Fan control helper")){
+          if writableSMCPath != nil {Label(L("Installed"),systemImage:"checkmark.circle").foregroundStyle(Color.softInk)}
+          else {Button(L("Authorize once…")){m.app.authorizeSystemSetup()}.help(L("Install the fan helper once and preserve the current closed-lid sleep setting"))}
         }
         Line()
-        Row("thermometer.medium","温度传感器"){Button("重新检测"){m.app.scan()}}
+        Row("thermometer.medium",L("Temperature sensors")){Button(L("Rescan")){m.app.scan()}}
         Line()
-        Row("arrow.counterclockwise","内置风扇预设"){Button("恢复默认…"){m.app.restoreBuiltinPresets()}}
+        Row("arrow.counterclockwise",L("Built-in fan presets")){Button(L("Restore defaults…")){m.app.restoreBuiltinPresets()}}
       }
     }
-    Sub("关于")
+     Sub(L("Language"))
+     Surface{
+       Row("globe",L("Language"),L("Choose the language used by the local app.")){
+         Picker(L("Language"),selection:Binding(get:{m.language},set:m.setLanguage)){
+           ForEach(AppLanguage.allCases,id:\.self){ language in
+             Text(language.displayName).tag(language)
+           }
+         }.pickerStyle(.segmented).frame(width:174).labelsHidden()
+       }
+     }
+     Sub(L("About"))
     Surface{
-      Row("laptopcomputer","Owlid","合盖控制与温度监测"){Text("版本 "+appVersion).foregroundStyle(Color.softInk)}
+     Row("laptopcomputer",L("Owlid"),L("Lid control and temperature monitoring")){Text(L("Version ")+appVersion).foregroundStyle(Color.softInk)}
     }
-    HStack{Spacer();Button("退出应用"){m.app.quitApp()}}
+    HStack{Spacer();Button(L("Quit app")){m.app.quitApp()}}
    }
   }
  }
@@ -301,44 +311,41 @@ struct FanControls: View {
   var body: some View {
     if m.fanMode.showsPicker {
       let behavior = fanControlBehavior(enabled:m.enabled, onlyClosed:m.onlyClosed, preset:m.name)
-      HStack(spacing:compact ? 8:14) {
-        if compact {
-          Image(systemName:"fan").font(.system(size:16,weight:.medium)).frame(width:20)
-          Text("风扇").font(.system(size:14,weight:.medium)).fixedSize()
-          Spacer(minLength:0)
-        }
-        Picker("风扇控制",selection:Binding(get:{m.fanMode},set:m.selectFanMode)){
-          Text("系统自动").tag(FanControlState.system)
-          Text(compact ? "自定义":"自定义调速").tag(FanControlState.custom)
-        }
-        .pickerStyle(.segmented).labelsHidden()
-        .frame(width:compact ? 158:220)
-        .controlSize(compact ? .regular:.large)
-        .tint(Color.ink(0x1c1c1e,0x89745b))
-        .accessibilityLabel("风扇控制")
-        if !compact {
-          Spacer()
-          VStack(alignment:.trailing,spacing:2) {
-            HStack(spacing:6) {
-              Text("合盖时按曲线自动控温")
-              Flip("合盖时按曲线自动控温，开盖时使用 macOS 系统自动控温",m.onlyClosed){_ in m.app.toggleClosed()}
-            }
-            Text("开盖时：\(behavior.open)").font(.caption).foregroundStyle(Color.softInk)
-            Text("合盖时：\(behavior.closed)").font(.caption).foregroundStyle(Color.softInk)
-            if m.onlyClosed { Text("macOS 系统自动控温不使用 Owlid 曲线").font(.caption).foregroundStyle(Color.softInk) }
+      if compact {
+        // English labels need more room than the icon and title leave in the
+        // compact card. Move the picker below them when one row cannot fit.
+        ViewThatFits(in:.horizontal) {
+          HStack(spacing:8) {
+            fanLabel
+            Spacer(minLength:0)
+            modePicker.frame(width:220)
+          }
+          VStack(alignment:.leading,spacing:8) {
+            fanLabel
+            modePicker.frame(maxWidth:.infinity)
           }
         }
-      }.frame(height:compact ? 48:nil).padding(.leading,compact ? 15:0).padding(.trailing,compact ? 10:0)
+        .frame(maxWidth:.infinity,alignment:.leading)
+        .padding(.horizontal,15)
+        .padding(.vertical,8)
+      } else {
+        let controlWidth:CGFloat = m.language == .chinese ? 220:300
+        HStack(spacing:14) {
+          modePicker.frame(width:controlWidth)
+          curveBehavior(behavior)
+        }
+        .frame(maxWidth:.infinity,alignment:.leading)
+      }
       if compact {
         HStack(spacing:8) {
-          Text("合盖时按曲线自动控温").font(.system(size:13,weight:.medium))
+          Text(L("Use the curve with the lid closed")).font(.system(size:13,weight:.medium))
           Spacer()
-          Flip("合盖时按曲线自动控温，开盖时使用 macOS 系统自动控温",m.onlyClosed){_ in m.app.toggleClosed()}
+          Flip(L("Use the curve when closed and macOS system thermal control when open"),m.onlyClosed){_ in m.app.toggleClosed()}
         }.frame(height:38).padding(.horizontal,15)
         VStack(alignment:.leading,spacing:2) {
-          Text("开盖时：\(behavior.open)")
-          Text("合盖时：\(behavior.closed)")
-          if m.onlyClosed { Text("macOS 系统自动控温不使用 Owlid 曲线") }
+          Text(L("Open lid: ") + behavior.open)
+          Text(L("Closed lid: ") + behavior.closed)
+          if m.onlyClosed { Text(L("macOS system thermal control does not use the Owlid curve")) }
         }.font(.caption).foregroundStyle(Color.softInk).padding(.horizontal,15).padding(.bottom,6)
       }
       if !m.stateText.isEmpty {
@@ -357,9 +364,9 @@ struct FanControls: View {
             VStack(alignment:.leading,spacing:8) { recoveryButtons }
           }
         } else if m.fanMode == .retrying {
-          Button("立即重试"){m.app.restoreSystemFans()}
+          Button(L("Retry now")){m.app.restoreSystemFans()}
         } else {
-          Button("重新检测"){m.app.scan()}
+          Button(L("Rescan")){m.app.scan()}
         }
       }
       .controlSize(compact ? .regular:.large)
@@ -368,9 +375,39 @@ struct FanControls: View {
       .background(Color.warm.opacity(compact ? 0:0.08),in:RoundedRectangle(cornerRadius:12))
     }
   }
+  private var fanLabel:some View {
+    HStack(spacing:8) {
+      Image(systemName:"fan").font(.system(size:16,weight:.medium)).frame(width:20)
+      Text(L("Fans")).font(.system(size:14,weight:.medium)).fixedSize()
+    }
+  }
+  private var modePicker:some View {
+    Picker(L("Fan control"),selection:Binding(get:{m.fanMode},set:m.selectFanMode)){
+      Text(L("System automatic")).fixedSize(horizontal:true,vertical:false).tag(FanControlState.system)
+      Text(L(compact ? "Custom":"Custom control")).fixedSize(horizontal:true,vertical:false).tag(FanControlState.custom)
+    }
+    .pickerStyle(.segmented).labelsHidden()
+    .controlSize(compact ? .regular:.large)
+    .tint(Color.ink(0x1c1c1e,0x89745b))
+    .accessibilityLabel(L("Fan control"))
+  }
+  private func curveBehavior(_ behavior:(open:String,closed:String))->some View {
+    VStack(alignment:.trailing,spacing:2) {
+      HStack(spacing:6) {
+        Text(L("Use the curve with the lid closed"))
+        Flip(L("Use the curve when closed and macOS system thermal control when open"),m.onlyClosed){_ in m.app.toggleClosed()}
+      }
+      Text(L("Open lid: ") + behavior.open).font(.caption).foregroundStyle(Color.softInk)
+      Text(L("Closed lid: ") + behavior.closed).font(.caption).foregroundStyle(Color.softInk)
+      if m.onlyClosed { Text(L("macOS system thermal control does not use the Owlid curve")).font(.caption).foregroundStyle(Color.softInk) }
+    }
+    .fixedSize(horizontal:false,vertical:true)
+    .frame(maxWidth:.infinity,alignment:.trailing)
+    .layoutPriority(0)
+  }
   @ViewBuilder private var recoveryButtons:some View {
-    Button("恢复系统自动"){m.selectFanMode(.system)}.fixedSize()
-    Button("恢复并启用自定义"){m.selectFanMode(.custom)}.fixedSize()
+    Button(L("Restore system automatic")){m.selectFanMode(.system)}.fixedSize()
+    Button(L("Restore and enable custom control")){m.selectFanMode(.custom)}.fixedSize()
   }
 }
 
@@ -384,7 +421,7 @@ struct Curves:View{
      if let draft=m.draft {
        FanPanel(d:draft,compact:compact).id(ObjectIdentifier(draft))
      }else{
-       if m.fanMode.showsPicker { Text("未检测到可用风扇。").foregroundStyle(Color.softInk) }
+       if m.fanMode.showsPicker { Text(L("No usable fans detected.")).foregroundStyle(Color.softInk) }
        Spacer()
      }
    }
@@ -400,33 +437,30 @@ struct FanPanel:View{
    let f=d.fan
    let u=m.scale
    VStack(spacing:14){
-     HStack(spacing:10){
-       Picker("调速方式",selection:$d.mode){
-         Text("温度曲线").tag("curve")
-         Text("固定转速").tag("fixed")
-       }.labelsHidden().pickerStyle(.segmented).frame(width:185)
-        .disabled(d.mode=="curve" && d.error != nil)
-        .onChange(of:d.mode){ _ in m.flush() }
-       Spacer(minLength:0)
-       if d.mode=="curve"{
-        if !compact { Text("调速依据").foregroundStyle(Color.softInk) }
-        SensorSelect(keys:m.sensors.filter{["cpu","mean","gpu"].contains($0) || $0.hasPrefix("Te") || $0.hasPrefix("Tp") || $0.hasPrefix("Tg")},current:d.sensor,menuWidth:compact ? 174:183){s in d.sensor=s}
-          .accessibilityLabel("调速依据").onChange(of:d.sensor){ _ in m.flush() }
+     ViewThatFits(in:.horizontal) {
+       HStack(spacing:10) {
+         modePicker.frame(width:modeWidth)
+         Spacer(minLength:0)
+         if d.mode=="curve" { sourcePicker }
        }
-     }
+       VStack(alignment:.leading,spacing:8) {
+         modePicker.frame(width:modeWidth)
+         if d.mode=="curve" { sourcePicker }
+       }
+     }.frame(maxWidth:.infinity,alignment:.leading)
      if d.mode=="curve"{
        Surface{
         VStack(spacing:17){
          HStack(spacing:8){
-           Text("目标转速 · RPM").foregroundStyle(Color.softInk)
+           Text(L("Target speed · RPM")).foregroundStyle(Color.softInk)
            Spacer()
            if let t=t,d.error==nil{
              if d.sensor != "cpu" {
-               Text("CPU 最高 "+u.text(m.thermal.read("cpu"))).foregroundStyle(Color.softInk)
+               Text(L("CPU maximum")+" "+u.text(m.thermal.read("cpu"))).foregroundStyle(Color.softInk)
              }
              Circle().fill(Color.warm).frame(width:8,height:8)
              let applied=m.dirty ? nil : m.appliedTargets.values.max()
-             let label=applied == nil ? "仅预览" : (m.heatProtection ? "高温保护 · 全速" : "目标")
+             let label=applied == nil ? L("Preview only") : (m.heatProtection ? L("Thermal protection · Full speed") : L("Target"))
              Text(label+"  "+u.text(t)+"  →  "+String(Int(applied ?? curveToRPM(v,t).rounded()))+" RPM").fontWeight(.medium)
            }
          }.monospacedDigit()
@@ -435,13 +469,13 @@ struct FanPanel:View{
        }.frame(minHeight:398,maxHeight:.infinity)
      }else{
        Surface{
-         Row("gauge.medium","固定转速",d.error ?? String(Int(f.min))+" – "+String(Int(f.max))+" RPM"){
-           TextField("目标转速",text:$d.rpm).onSubmit{m.flush()}.frame(width:87).textFieldStyle(.roundedBorder);Text("RPM")
+         Row("gauge.medium",L("Fixed speed"),d.error ?? String(Int(f.min))+" – "+String(Int(f.max))+" RPM"){
+           TextField("TargetSpeed",text:$d.rpm).onSubmit{m.flush()}.frame(width:87).textFieldStyle(.roundedBorder);Text(L("RPM"))
          }
          if m.heatProtection {
-           Label("高温保护中，已请求各风扇以最高转速运行",systemImage:"thermometer.high")
+           Label(L("Thermal protection is active. Each fan has been requested to run at its maximum speed."),systemImage:"thermometer.high")
          } else {
-           Text("固定转速不会随温度逐渐升高。切回温度曲线时会保留原有节点。")
+           Text(L("Fixed speed does not rise with temperature. Existing nodes are kept when you switch back to a temperature curve."))
              .font(.callout).foregroundStyle(Color.softInk).padding(.horizontal,16).padding(.bottom,14)
          }
        }
@@ -450,27 +484,43 @@ struct FanPanel:View{
      Divider()
      HStack(spacing:12){
        ForEach(m.readings,id:\.id){ reading in
-         let side=m.readings.count==1 ? "实际" : reading.id==0 ? "左":"右"
+         let side=m.readings.count==1 ? L("Actual") : reading.id==0 ? L("Left"):L("Right")
          Text(side+" "+String(Int(reading.rpm))+" RPM")
-           .monospacedDigit().help("最高 "+String(Int(reading.max))+" RPM")
+           .monospacedDigit().help(L("Maximum ")+String(Int(reading.max))+" RPM")
        }
        Spacer(minLength:4)
        if let issue=m.saveIssue {
          Text(issue).foregroundStyle(Color.warm)
        }else if d.error != nil {
-         Text("未应用").foregroundStyle(Color.warm)
+         Text(L("Not applied")).foregroundStyle(Color.warm)
        }else if d.dragging || m.dirty {
-         Text(d.dragging ? "松开即保存":"编辑中").foregroundStyle(Color.softInk)
+         Text(L(d.dragging ? "Release to save":"Editing")).foregroundStyle(Color.softInk)
        }else{
-         Text(m.saved ? "已自动保存":m.readings.count>1 ? "双风扇联动":"自动保存")
+         Text(L(m.saved ? "Saved automatically":m.readings.count>1 ? "Both fans linked":"Auto-save"))
            .foregroundStyle(Color.softInk)
        }
        if m.dirty || m.previous != nil {
-         Button(m.dirty ? "还原":"撤销"){m.undoEdit()}.buttonStyle(.plain)
+         Button(L(m.dirty ? "Restore":"Undo")){m.undoEdit()}.buttonStyle(.plain)
        }
      }.font(.callout)
 
    }
+  }
+  private var modeWidth:CGFloat { m.language == .chinese ? 185:255 }
+  private var modePicker:some View {
+    Picker(L("Control mode"),selection:$d.mode){
+      Text(L("Temperature curve")).fixedSize(horizontal:true,vertical:false).tag("curve")
+      Text(L("Fixed speed")).fixedSize(horizontal:true,vertical:false).tag("fixed")
+    }.labelsHidden().pickerStyle(.segmented)
+      .disabled(d.mode=="curve" && d.error != nil)
+      .onChange(of:d.mode){ _ in m.flush() }
+  }
+  private var sourcePicker:some View {
+    HStack(spacing:10) {
+      if !compact { Text(L("Control source")).foregroundStyle(Color.softInk) }
+      SensorSelect(keys:m.sensors.filter{["cpu","mean","gpu"].contains($0) || $0.hasPrefix("Te") || $0.hasPrefix("Tp") || $0.hasPrefix("Tg")},current:d.sensor,menuWidth:compact ? 174:183){s in d.sensor=s}
+        .accessibilityLabel(L("Control source")).onChange(of:d.sensor){ _ in m.flush() }
+    }
   }
 }
 struct CurveChart:View{
@@ -498,24 +548,24 @@ struct CurveChart:View{
      ForEach(points.indices,id:\.self){i in
        let x=u.show(points[i][0])
        let y=points[i][1]
-       RuleMark(x:.value("节点温度",x),yStart:.value("底部",max(0,f.min-260)),yEnd:.value("节点转速",y))
+       RuleMark(x:.value("Node temperature",x),yStart:.value("Bottom",max(0,f.min-260)),yEnd:.value("Node speed",y))
          .foregroundStyle(focusedIndex == i ? Color.warm : Color.softInk.opacity(0.42))
          .lineStyle(.init(lineWidth:1,dash:[2,3]))
-       AreaMark(x:.value("温度",x),yStart:.value("下限",f.min),yEnd:.value("转速",y))
+       AreaMark(x:.value("Temperature",x),yStart:.value("Lower limit",f.min),yEnd:.value("Speed",y))
          .foregroundStyle(LinearGradient(colors:[Color.typeInk.opacity(0.08),Color.typeInk.opacity(0.012)],startPoint:.top,endPoint:.bottom))
-       LineMark(x:.value("温度",x),y:.value("转速",y)).foregroundStyle(Color.typeInk).lineStyle(.init(lineWidth:2))
-       PointMark(x:.value("温度",x),y:.value("转速",y)).foregroundStyle(focusedIndex == i ? Color.warm:Color.typeInk).symbolSize(focusedIndex == i ? 205:130)
+       LineMark(x:.value("Temperature",x),y:.value("Speed",y)).foregroundStyle(Color.typeInk).lineStyle(.init(lineWidth:2))
+       PointMark(x:.value("Temperature",x),y:.value("Speed",y)).foregroundStyle(focusedIndex == i ? Color.warm:Color.typeInk).symbolSize(focusedIndex == i ? 205:130)
         .annotation(position:.top,spacing:6){Text(String(i+1)).font(.system(size:12,weight:.semibold,design:.rounded)).foregroundStyle(Color.softInk)}
      }
      if let first=points.first,let last=points.last {
-       RuleMark(xStart:.value("起点",u.show(lower)),xEnd:.value("首节点",u.show(first[0])),y:.value("起始转速",first[1]))
+       RuleMark(xStart:.value("Start",u.show(lower)),xEnd:.value("First node",u.show(first[0])),y:.value("Starting speed",first[1]))
          .foregroundStyle(Color.typeInk.opacity(0.7)).lineStyle(.init(lineWidth:1.5,dash:[3,3]))
-       RuleMark(xStart:.value("末节点",u.show(last[0])),xEnd:.value("终点",u.show(upper)),y:.value("末段转速",last[1]))
+       RuleMark(xStart:.value("Last node",u.show(last[0])),xEnd:.value("End",u.show(upper)),y:.value("Ending speed",last[1]))
          .foregroundStyle(Color.typeInk.opacity(0.7)).lineStyle(.init(lineWidth:1.5,dash:[3,3]))
      }
      if let temp=t {
-       RuleMark(x:.value("当前温度",u.show(temp))).foregroundStyle(Color.warm.opacity(0.6)).lineStyle(.init(lineWidth:1,dash:[3,3]))
-       PointMark(x:.value("当前温度",u.show(temp)),y:.value("目标",applied ?? curveToRPM(points,temp))).symbolSize(98).foregroundStyle(Color.warm)
+       RuleMark(x:.value("Current temperature",u.show(temp))).foregroundStyle(Color.warm.opacity(0.6)).lineStyle(.init(lineWidth:1,dash:[3,3]))
+       PointMark(x:.value("Current temperature",u.show(temp)),y:.value("Target",applied ?? curveToRPM(points,temp))).symbolSize(98).foregroundStyle(Color.warm)
      }
    }.chartYScale(domain:rpmMin...rpmMax)
     .chartXScale(domain:u.show(lower)...u.show(upper))
@@ -617,7 +667,7 @@ private struct CurveEditor:View {
           fields(width:width,anchors:centers.map(\.x))
           HStack(spacing:5) {
             Image(systemName:"hand.draw")
-            Text("拖动圆点调整温度和转速，右键可插入或删除节点")
+            Text(L("Drag a point to adjust temperature and speed. Right-click to insert or remove a node."))
           }.font(.system(size:12)).foregroundStyle(Color.softInk)
             .frame(maxWidth:.infinity,alignment:.leading).padding(.top,8)
         }
@@ -651,13 +701,13 @@ private struct CurveEditor:View {
               else if hovered==node.id { hovered=nil }
             }
             .contextMenu {
-              if i>0 { Button("在左侧插入节点") { d.insert(i-1);m.flush() } }
-              if i+1<d.nodes.count { Button("在右侧插入节点") { d.insert(i);m.flush() } }
+              if i>0 { Button(L("Insert node on the left")) { d.insert(i-1);m.flush() } }
+              if i+1<d.nodes.count { Button(L("Insert node on the right")) { d.insert(i);m.flush() } }
               Divider()
-              Button("删除节点") { d.nodes.removeAll{$0.id==node.id};m.flush() }.disabled(d.nodes.count<=2)
+              Button(L("Delete node")) { d.nodes.removeAll{$0.id==node.id};m.flush() }.disabled(d.nodes.count<=2)
             }
-            .accessibilityLabel("节点 \(i+1)，\(node.temp)\(u.symbol)，\(node.rpm) RPM")
-            .accessibilityHint("拖动调整，或使用下方的温度和转速输入框")
+            .accessibilityLabel(L("Node \(i+1)，\(node.temp)\(u.symbol)，\(node.rpm) RPM"))
+            .accessibilityHint("Drag to adjust, or use the temperature and speed fields below.")
             .position(centers[i])
         }
       }
@@ -692,8 +742,8 @@ private struct CurveEditor:View {
     let columns=curveColumns(xs,width:width,gap:gap)
     return ZStack(alignment:.topLeading) {
       VStack(alignment:.leading,spacing:6) {
-        Text("转速 RPM").frame(height:30)
-        Text("温度 "+u.symbol).frame(height:30)
+        Text(L("Speed RPM")).frame(height:30)
+        Text("Temperature "+u.symbol).frame(height:30)
       }.font(.system(size:12,weight:.medium)).foregroundStyle(Color.softInk).padding(.top,21)
       ForEach($d.nodes) { $node in
         let i=d.nodes.firstIndex(where:{$0.id == node.id}) ?? 0
@@ -707,10 +757,10 @@ private struct CurveEditor:View {
           VStack(spacing:6) {
             TextField("RPM",text:$node.rpm).focused($focus,equals:.rpm(node.id))
               .frame(height:30).fontWeight(.medium)
-              .accessibilityLabel("节点 \(i+1) 目标转速 RPM")
-            TextField("温度",text:$node.temp).focused($focus,equals:.temp(node.id))
+              .accessibilityLabel(L("Node \(i+1) Target speed RPM"))
+            TextField("Temperature",text:$node.temp).focused($focus,equals:.temp(node.id))
               .frame(height:30)
-              .accessibilityLabel("节点 \(i+1) 温度 "+u.symbol)
+              .accessibilityLabel("Node \(i+1) Temperature "+u.symbol)
           }
           .overlay {
             if selected==i {

@@ -1,20 +1,20 @@
 //
 //  FanControl.swift
-//  FanControl - MacBook 菜单栏风扇曲线控制
+//  FanControl - MacBook menu bar fan curve control
 //
-//  对标 Macs Fan Control Pro: 温度->转速曲线 + 预设保存/切换 + GUI 设置
-//  后端读取 App 内置 smc；写操作使用安装到系统受保护目录的 setuid root 副本。
-//  首次启动复制旧版配置，之后独立保存。
+//  Inspired by Macs Fan Control Pro: temperature-to-speed curves, preset storage and switching, and GUI settings
+//  The backend reads through the bundled SMC utility. Writes use a setuid root copy installed in the protected system directory.
+//  Existing configuration is copied on first launch and then saved independently.
 //
 
 import Cocoa
 import Foundation
 import IOKit
 
-// MARK: - 路径
+// MARK: - Paths
 
 let homeDir = FileManager.default.homeDirectoryForCurrentUser
-// 测试/诊断时可用 FANCONTROL_CONFIG_DIR 覆盖；正常用户始终用 ~/Library/Application Support/LidControl。
+// FANCONTROL_CONFIG_DIR can override the path for tests and diagnostics. Normal users always use ~/Library/Application Support/LidControl.
 let configDir: URL = {
   if let override = ProcessInfo.processInfo.environment["FANCONTROL_CONFIG_DIR"], !override.isEmpty
   {
@@ -26,7 +26,7 @@ let configFile = configDir.appendingPathComponent("config.json")
 let presetsFile = configDir.appendingPathComponent("presets.json")
 
 let appVersion =
-  (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "开发版"
+  (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "Development build"
 
 let privilegedSMCPath = "/Library/PrivilegedHelperTools/io.github.gmaxio.fancontrol.smc"
 
@@ -43,7 +43,7 @@ func isSetuidRoot(_ path: String) -> Bool {
     && permissions.intValue & 0o4022 == 0o4000 && FileManager.default.isExecutableFile(atPath:path)
 }
 
-/// SMC 写入只能走 root 拥有且带 setuid 位的受信任副本。
+/// SMC writes must use a trusted root-owned copy with the setuid bit.
 var writableSMCPath: String? {
   #if CHECKS
     if simulate { return "/mock-only" }
@@ -51,7 +51,7 @@ var writableSMCPath: String? {
   return isPro && isSetuidRoot(privilegedSMCPath) ? privilegedSMCPath : nil
 }
 
-// MARK: - 配置模型
+// MARK: - Configuration model
 
 struct PerFan: Codable, Equatable {
   var mode: String  // "auto" | "fixed" | "curve"
@@ -129,10 +129,10 @@ struct FanInfo {
   let min: Double
   let max: Double
   let target: Double
-  let mode: Int?  // 0=自动 1=手动
+  let mode: Int?  // 0=0=automatic 1=manual
 }
 
-// MARK: - SMC 调用
+// MARK: - SMC calls
 
 struct SMCExecution {
   let output: String
@@ -170,7 +170,7 @@ func runBounded(_ executable:String,_ args:[String],timeout:TimeInterval) -> SMC
   }
   if group.wait(timeout:.now()+timeout) == .timedOut {
     if p.isRunning { _ = Darwin.kill(p.processIdentifier,SIGKILL) }
-    return SMCExecution(output:"读取或写入超时",status:-1)
+    return SMCExecution(output:"Read or write timed out",status:-1)
   }
   return SMCExecution(output:String(decoding:result.data,as:UTF8.self),status:p.terminationStatus)
 }
@@ -183,26 +183,26 @@ func runSMC(_ args: [String]) -> String? {
 
 func smcProblemDescription() -> String? {
   guard readableSMCPath != nil else {
-    return "缺少 SMC 组件。请重新安装完整分发包，或点击“安装控制组件”。"
+    return L("The SMC helper is missing. Reinstall the complete package or choose “Install fan helper”.")
   }
   guard let result = executeSMC(["-f"]) else {
-    return "SMC 组件无法启动。"
+    return L("The SMC helper could not start.")
   }
   guard result.status == 0 else {
     let detail = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
-    return detail.isEmpty ? "SMC 组件无法读取本机硬件。" : detail
+    return detail.isEmpty ? L("The SMC helper could not read this Mac's hardware.") : detail
   }
-  if !result.output.contains("风扇 0:") && !result.output.contains("风扇 1:") {
-    return "没有从 SMC 读取到风扇。本机可能没有风扇，或当前系统版本不支持该接口。"
+  if !result.output.contains("Fan 0:") && !result.output.contains("Fan 1:") {
+    return L("No fans were reported by the SMC. This Mac may not have fans, or this macOS version may not support the interface.")
   }
   return nil
 }
 
-/// 从 App Resources 安装经过约束的 SMC 写入助手。
-/// 管理员授权由 macOS 标准密码框完成；密码不会传入本应用。
+/// Install the constrained SMC write helper from App Resources.
+/// macOS handles administrator authorization. The password never enters this app.
 func installBundledSMCHelper() -> (success: Bool, message: String) {
   guard isPro, let source = bundledSMC else {
-    return (false, "当前 App 不包含 SMC 组件，请使用完整安装包重新安装。")
+    return (false, L("This app does not include the SMC helper. Reinstall the complete package."))
   }
   let script = """
     on run argv
@@ -222,23 +222,23 @@ func installBundledSMCHelper() -> (success: Bool, message: String) {
   do {
     try p.run()
   } catch {
-    return (false, "无法打开系统授权窗口：\(error.localizedDescription)")
+    return (false, "Could not open the system authorization dialog: \(error.localizedDescription)")
   }
   let data = pipe.fileHandleForReading.readDataToEndOfFile()
   p.waitUntilExit()
   guard p.terminationStatus == 0, isSetuidRoot(privilegedSMCPath) else {
     let detail = String(data: data, encoding: .utf8)?
       .trimmingCharacters(in: .whitespacesAndNewlines)
-    return (false, detail?.isEmpty == false ? detail! : "授权被取消，或组件安装失败。")
+    return (false, detail?.isEmpty == false ? detail! : L("Authorization was cancelled or the helper could not be installed."))
   }
-  return (true, "控制组件已安装。")
+  return (true, L("The fan helper is installed."))
 }
 
-/// 在一次 macOS 管理员授权中安装风扇助手，并保留当前的合盖睡眠设置。
-/// Touch ID 是否可用由 macOS 的授权代理决定，应用不会读取或保存密码。
+/// Install the fan helper in one macOS authorization while preserving the closed-lid sleep setting.
+/// macOS decides whether Touch ID is available. The app never reads or stores the password.
 func installBundledSMCHelperAndPreserveSleep(_ sleepDisabled: Bool) -> (success: Bool, message: String) {
   guard isPro, let source = bundledSMC else {
-    return (false, "当前 App 不包含 SMC 组件，请使用完整安装包重新安装。")
+    return (false, L("This app does not include the SMC helper. Reinstall the complete package."))
   }
   let sleepFlag = sleepDisabled ? "1" : "0"
   let script = """
@@ -261,16 +261,16 @@ func installBundledSMCHelperAndPreserveSleep(_ sleepDisabled: Bool) -> (success:
   do {
     try p.run()
   } catch {
-    return (false, "无法打开系统授权窗口：\(error.localizedDescription)")
+    return (false, "Could not open the system authorization dialog: \(error.localizedDescription)")
   }
   let data = pipe.fileHandleForReading.readDataToEndOfFile()
   p.waitUntilExit()
   guard p.terminationStatus == 0, isSetuidRoot(privilegedSMCPath) else {
     let detail = String(data: data, encoding: .utf8)?
       .trimmingCharacters(in: .whitespacesAndNewlines)
-    return (false, detail?.isEmpty == false ? detail! : "授权被取消，或系统设置未完成。")
+    return (false, detail?.isEmpty == false ? detail! : L("Authorization was cancelled or system setup did not finish."))
   }
-  return (true, "系统设置已完成。")
+  return (true, L("System setup is complete."))
 }
 
 func readNumber(_ key: String) -> Double? {
@@ -279,11 +279,11 @@ func readNumber(_ key: String) -> Double? {
   return Double(out[m])
 }
 
-// MARK: - 风扇模式键与 Apple Silicon 解锁 (参考 stats)
+// MARK: - Fan mode keys and Apple Silicon unlock (based on stats)
 
 var modeKeyCache: [Int: String] = [:]
 
-/// Intel 用 F{id}Md; Apple Silicon 探测小写 F{id}md
+/// Intel uses F{id}Md. Apple silicon probes the lowercase F{id}md.
 func modeKey(_ fid: Int) -> String {
   if let k = modeKeyCache[fid] { return k }
   var key = "F\(fid)Md"
@@ -319,7 +319,7 @@ func confirmSMC(_ key: String, _ value: Int, tolerance: Double = 0.5) -> Bool {
 
 func readFans(_ out: String) -> [FanInfo] {
   var fans: [FanInfo] = []
-  let pattern = #"风扇 (\d+): 当前=([\d.]+) RPM 最小=([\d.]+) 最大=([\d.]+) 目标=([\d.]+)"#
+  let pattern = #"Fan (\d+): current=([\d.]+) RPM min=([\d.]+) max=([\d.]+) target=([\d.]+)"#
   guard let re = try? NSRegularExpression(pattern: pattern) else { return [] }
   let ns = out as NSString
   for m in re.matches(in: out, range: NSRange(location: 0, length: ns.length)) {
@@ -338,7 +338,7 @@ func readFans(_ out: String) -> [FanInfo] {
   return fans
 }
 
-// MARK: - 曲线插值
+// MARK: - Curve interpolation
 
 func curveToRPM(_ curve: [[Double]], _ temp: Double) -> Double {
   let pts = curve.filter { $0.count == 2 }.sorted { $0[0] < $1[0] }
@@ -356,9 +356,9 @@ func curveToRPM(_ curve: [[Double]], _ temp: Double) -> Double {
   return last[1]
 }
 
-// MARK: - 配置读写
+// MARK: - Configuration I/O
 
-/// App bundle 内置的 DefaultPresets.json（分发包中的第一优先级保底）。
+/// DefaultPresets.json bundled in the app, used as the first fallback in a distribution package.
 func bundledDefaultPresets() -> [String: Preset]? {
   guard let url = Bundle.main.url(forResource: "DefaultPresets", withExtension: "json"),
     let data = try? Data(contentsOf: url),
@@ -369,28 +369,28 @@ func bundledDefaultPresets() -> [String: Preset]? {
   return presets
 }
 
-/// 新机器的代码级第二保底。目标转速会自动钳制到每台机器实际的 min/max，
-/// 所以同一组预设能安全用于 Intel 和 Apple Silicon、1/2/多风扇机型。
+/// A code-level fallback for new machines. Target speed is clamped to each machine's actual min/max,
+/// so the same presets can safely serve Intel and Apple silicon Macs with one, two, or more fans.
 func defaultPresets() -> [String: Preset] {
   let sensor = "cpu"
   return bundledDefaultPresets() ?? [
     "balanced": Preset(
-      description: "均衡：低温安静，高温积极",
+      description: "Balanced: quiet at low temperature, active at high temperature",
       sensor: sensor, fans: nil,
       curve: [[45, 2200], [60, 3000], [70, 4000], [80, 5000], [90, 10000]],
       perFan: nil),
     "silent": Preset(
-      description: "静音优先：尽量低转",
+      description: "Silent: keep speeds low",
       sensor: sensor, fans: nil,
       curve: [[55, 1800], [70, 2800], [80, 3600], [90, 10000]],
       perFan: nil),
     "performance": Preset(
-      description: "性能优先：提前提高转速",
+      description: "Performance: raise speed earlier",
       sensor: sensor, fans: nil,
       curve: [[40, 2600], [55, 3600], [65, 4600], [75, 10000]],
       perFan: nil),
     "full-blast": Preset(
-      description: "全速运转",
+      description: "Full speed",
       sensor: sensor, fans: nil,
       curve: [[0, 10000]],
       perFan: nil),
@@ -406,7 +406,7 @@ func loadPresets() -> [String: Preset] {
   }
   // Never overwrite a damaged file or silently activate a fallback curve.
   if FileManager.default.fileExists(atPath:presetsFile.path) { return [:] }
-  // 新安装直接打开 App 时并没有 CLI 替它创建 presets.json；在这里自举。
+  // A fresh app launch has no CLI to create presets.json, so initialize it here.
   let presets = defaultPresets()
   savePresets(presets)
   return presets
@@ -433,9 +433,9 @@ func loadConfig() -> RunningConfig {
   return cfg
 }
 
-/// 首次启动自举默认配置文件；保留已有用户配置，不覆盖自定义预设。
+/// Initialize the default configuration on first launch while preserving existing user settings and custom presets.
 func ensureInitialConfiguration() {
-  _ = loadPresets()  // 仅在文件缺失时写入内置预设
+  _ = loadPresets()  // Write built-in presets only when the file is missing
   guard !FileManager.default.fileExists(atPath: configFile.path) else { return }
   let sensor = "cpu"
   let config: [String: Any] = [
@@ -470,7 +470,7 @@ func saveActivePreset(_ name: String) {
   }
 }
 
-// MARK: - 温控器
+// MARK: - Thermal controller
 
 class Controller {
   private(set) var updatingFans = false
@@ -544,7 +544,7 @@ class Controller {
   func start() {
     guard !enabled, !hasPendingRelease else { return }
     guard isPro, writableSMCPath != nil else {
-      stop("需要安装控制组件")
+      stop(L("The fan helper must be installed"))
       return
     }
     problem = nil
@@ -554,7 +554,7 @@ class Controller {
     tick()
     if enabled && activity == nil {
       activity = ProcessInfo.processInfo.beginActivity(
-        options: .userInitiatedAllowingIdleSystemSleep, reason: "监测温度并更新风扇转速")
+        options: .userInitiatedAllowingIdleSystemSleep, reason: L("Monitor temperature and update fan speed"))
     }
   }
   var lastTarget: [Int: Double] = [:]
@@ -585,7 +585,7 @@ class Controller {
     guard completeFanModes, unownedManual.allSatisfy({ current in
       approved.contains { $0.id == current.id && $0.target == current.target && $0.mode == 1 }
     }) else {
-      recoveryIssue = "风扇读数已变化，请检查其他调速工具后重试。"
+      recoveryIssue = L("The fan reading changed. Check other fan-control apps and try again.")
       return false
     }
     for fan in unownedManual {
@@ -598,7 +598,7 @@ class Controller {
     sample()
     conflict = otherController()
     guard verifiedAuto && !conflict else {
-      recoveryIssue = "风扇仍在手动模式。请退出其他调速工具后重试，仍失败请重启 Mac。"
+      recoveryIssue = L("The fan is still in manual mode. Quit other fan-control apps and try again. Restart the Mac if it still fails.")
       return false
     }
     return true
@@ -645,7 +645,7 @@ class Controller {
       touched.remove(id)
       lastTarget.removeValue(forKey: id)
     } else {
-      problem = "未能确认\(fanLabel(id,lastFans.count))恢复自动，正在重试"
+      problem = L("Could not confirm ") + fanLabel(id,lastFans.count) + L(" returned to automatic control. Retrying")
     }
   }
 
@@ -659,7 +659,7 @@ class Controller {
       if smcWriteRetry("Ftst", 0) && confirmSMC("Ftst", 0) {
         ownsTestMode = false
       } else {
-        problem = "请检查风扇控制模式是否恢复"
+        problem = L("Check whether the fan control mode was restored")
       }
     }
     lastTarget.removeAll()
@@ -702,7 +702,7 @@ class Controller {
       let hadControl = hasPendingRelease
       restoreAll()
       if hasPendingRelease {
-        stop("开盖后未能确认风扇恢复自动，已暂停调速")
+        stop(L("Could not confirm automatic control after opening. Fan control is paused."))
         return
       }
       if hadControl { sample() }
@@ -710,12 +710,12 @@ class Controller {
         stop()
         return
       }
-      problem = lid == nil ? "无法读取上盖状态，风扇暂由系统控制" : nil
+      problem = lid == nil ? L("Could not read the lid state. macOS is controlling the fans for now.") : nil
       return
     }
     problem = nil
     guard let p = preset else {
-      stop("无法读取当前预设，已暂停调速。请检查预设文件或恢复内置预设。")
+      stop(L("Could not read the active preset. Fan control is paused. Check the preset file or restore the built-in presets."))
       return
     }
     guard !lastFans.isEmpty, let cpu = thermal.read("cpu"),
@@ -725,7 +725,7 @@ class Controller {
       }),
       Set(lastFans.map(\.id)).isSuperset(of: touched)
     else {
-      stop("温度或风扇读数异常，已停止调速")
+      stop(L("Temperature or fan readings are abnormal. Fan control stopped."))
       return
     }
     // A confirmed target is no proof the rotor turned. Allow startup from
@@ -736,7 +736,7 @@ class Controller {
         let since=stalledSince[fan.id] ?? now
         stalledSince[fan.id]=since
         if now-since >= 10 {
-          stop("\(fanLabel(fan.id,lastFans.count))持续 10 秒读到 0 RPM，已暂停调速。请检查风扇和读数。")
+          stop(fanLabel(fan.id,lastFans.count) + L(" reported 0 RPM for 10 seconds. Fan control is paused. Check the fan and its readings."))
           return
         }
       } else { stalledSince[fan.id]=nil }
@@ -744,7 +744,7 @@ class Controller {
     guard unownedManual.isEmpty else {stop();return}
     guard let plan=FanPlan(p,fans:lastFans,fallback:cfg.sensor),
           let requested=plan.target(thermal) else {
-      stop("曲线或温度读数不可用，请检查预设和调速依据")
+      stop(L("The curve or temperature reading is unavailable. Check the preset and control source."))
       return
     }
     heatProtection = max(cpu, thermal.read("gpu") ?? 0) >= min(95, cfg.criticalTemp)
@@ -765,13 +765,13 @@ class Controller {
       }
       let name = fanLabel(f.id, lastFans.count)
       guard ensureManual(f.id) else {
-        stop("\(name)未能切换到手动模式，已停止调速。请检查控制组件后重试。")
+        stop(name + L(" could not switch to manual mode. Fan control stopped. Check the helper and try again."))
         return
       }
       guard smcWriteRetry("F\(f.id)Tg", rpm),
         confirmSMC("F\(f.id)Tg", rpm, tolerance: 2)
       else {
-        stop("\(name)目标转速未能确认，已停止调速。请检查控制组件后重试。")
+        stop(name + L(" target speed could not be confirmed. Fan control stopped. Check the helper and try again."))
         return
       }
       lastTarget[f.id] = Double(rpm)
@@ -779,7 +779,7 @@ class Controller {
   }
 }
 
-// MARK: - 信号处理 (self-pipe 模式: 信号处理器只做 async-signal-safe 的 write)
+// MARK: - Signal handling (self-pipe mode: the signal handler only performs an async-signal-safe write)
 
 private var gTermPipe: [Int32] = [0, 0]
 
@@ -809,10 +809,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   let controller = Controller()
   var timer: Timer?
   let agentLabel = "local.ethan.LidControl.login"
-  let displayItem = NSMenuItem(title: "菜单栏显示", action: nil, keyEquivalent: "")
+  let displayItem = NSMenuItem(title: L("Menu bar"), action: nil, keyEquivalent: "")
   let modeInfo = NSMenuItem(title: "", action: nil, keyEquivalent: "")
   let closedItem = NSMenuItem(
-    title: "合盖时按曲线自动控温（开盖系统自动）", action: #selector(toggleClosed), keyEquivalent: "")
+    title: L("Use the curve when closed (system automatic when open)"), action: #selector(toggleClosed), keyEquivalent: "")
   @objc func toggleClosed() {
     controller.onlyClosed.toggle()
     UserDefaults.standard.set(controller.onlyClosed, forKey: "onlyClosed")
@@ -824,33 +824,34 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     a.messageText = text
     a.runModal()
   }
-  var sigReadSource: DispatchSourceRead?  // 持有, 防止 ARC 释放
+  var sigReadSource: DispatchSourceRead?  // Retain it so ARC does not release it
 
-  // 动态菜单项
-  let tempItem = NSMenuItem(title: "温度: -", action: nil, keyEquivalent: "")
-  let fan0Item = NSMenuItem(title: "风扇 0: -", action: nil, keyEquivalent: "")
-  let fan1Item = NSMenuItem(title: "风扇 1: -", action: nil, keyEquivalent: "")
+  // Dynamic menu items
+  let tempItem = NSMenuItem(title: L("Temperature: -"), action: nil, keyEquivalent: "")
+  let fan0Item = NSMenuItem(title: L("Fan 0: -"), action: nil, keyEquivalent: "")
+  let fan1Item = NSMenuItem(title: L("Fan 1: -"), action: nil, keyEquivalent: "")
   let presetMenu = NSMenu()
   let toggleItem = NSMenuItem(
-    title: "启用当前预设调速", action: #selector(toggleControl), keyEquivalent: "t")
-  let loginItem = NSMenuItem(title: "登录时启动", action: #selector(toggleLogin), keyEquivalent: "")
+    title: L("Enable current preset control"), action: #selector(toggleControl), keyEquivalent: "t")
+  let loginItem = NSMenuItem(title: L("Launch at login"), action: #selector(toggleLogin), keyEquivalent: "")
   let installHelperItem = NSMenuItem(
-    title: "安装控制组件…",
+    title: L("Install fan helper…"),
     action: #selector(installSMCFromMenu),
     keyEquivalent: ""
   )
   let lidSleepItem = NSMenuItem(
-    title: "合盖保持唤醒", action: #selector(chooseLid(_:)), keyEquivalent: "")
-  let sleepAllowedItem=NSMenuItem(title:"合盖允许睡眠",action:#selector(chooseLid(_:)),keyEquivalent:"")
-  let lidHeading=NSMenuItem(title:"合盖行为",action:nil,keyEquivalent:"")
+    title: L("Keep awake with lid closed"), action: #selector(chooseLid(_:)), keyEquivalent: "")
+  let sleepAllowedItem=NSMenuItem(title:L("Sleep allowed with lid closed"),action:#selector(chooseLid(_:)),keyEquivalent:"")
+  let lidHeading=NSMenuItem(title:L("Lid behavior"),action:nil,keyEquivalent:"")
   @objc func chooseLid(_ item:NSMenuItem) {
     guard !busy else{return}
     updateLidSleepItem()
-    guard let value=lidValue else{message("无法读取系统睡眠状态");return}
+    guard let value=lidValue else{message(L("Could not read the system sleep state"));return}
     if value != (item === lidSleepItem) {toggleLidSleep()} else {updateUI()}
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    NotificationCenter.default.addObserver(self, selector: #selector(languageDidChange), name: LanguageCenter.changed, object: nil)
     installMainMenu()
     if isPro {
       try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
@@ -901,7 +902,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       object: nil)
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(resumeControl), name: NSWorkspace.didWakeNotification, object: nil)
-    // 处理 SIGTERM 与 SIGINT，SIGKILL 无法拦截。
+    // Handle SIGTERM and SIGINT. SIGKILL cannot be intercepted.
     sigReadSource = installTermHandler { [weak self] in
       self?.cleanupAndExit()
     }
@@ -913,12 +914,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       DispatchQueue.main.async { self.offerSystemSetupIfNeeded() }
     #endif
   }
+  @objc func languageDidChange() {
+    SettingsWindowManager.shared.editing?.language = LanguageCenter.shared.language
+    quick.model?.language = LanguageCenter.shared.language
+    installMainMenu()
+    updateLidSleepItem()
+    if isPro { buildDisplayMenu() }
+    updateUI()
+  }
   @objc func suspendControl() {
     glass.suspend()
     backlight.timer?.invalidate();backlight.restore()
     timer?.fireDate = .distantFuture
     controller.restoreAll()
-    if controller.hasPendingRelease {controller.stop("睡眠前未能确认恢复自动，已暂停调速")}
+    if controller.hasPendingRelease {controller.stop(L("Automatic control was not confirmed before sleep. Fan control is paused."))}
   }
   @objc func resumeControl() {
     glass.resume()
@@ -926,7 +935,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     updateLidSleepItem()
   }
 
-  // MARK: 调试入口
+  // MARK: Debug entry point
 
   func handleDebugFlags() {
     if !CommandLine.arguments.contains("--background") && !CommandLine.arguments.contains("--silent") {
@@ -973,7 +982,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
   func setDockIcon(_ visible:Bool) {
     guard NSApp.setActivationPolicy(visible ? .regular : .accessory) else {
-      message("未能更改 Dock 图标显示，请重新打开 Owlid 后再试。")
+      message(L("Could not change Dock icon visibility. Reopen Owlid and try again."))
       updateUI()
       return
     }
@@ -991,19 +1000,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       return menu
     }
     let app = submenu("Owlid")
-    app.addItem(withTitle:"通用设置…",action:#selector(openGeneral),keyEquivalent:",").target = self
+    app.addItem(withTitle:L("General…"),action:#selector(openGeneral),keyEquivalent:",").target = self
     app.addItem(.separator())
-    app.addItem(withTitle:"隐藏 Owlid",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
-    app.addItem(withTitle:"退出 Owlid",action:#selector(quitApp),keyEquivalent:"q").target = self
-    let edit = submenu("编辑")
-    for (title,action,key) in [("撤销","undo:","z"),("重做","redo:","Z"),("剪切","cut:","x"),
-                               ("拷贝","copy:","c"),("粘贴","paste:","v"),("全选","selectAll:","a")] {
-      edit.addItem(withTitle:title,action:NSSelectorFromString(action),keyEquivalent:key)
+    app.addItem(withTitle:L("Hide Owlid"),action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
+    app.addItem(withTitle:L("Quit Owlid"),action:#selector(quitApp),keyEquivalent:"q").target = self
+    let edit = submenu(L("Edit"))
+    for (title,action,key) in [("Undo","undo:","z"),("Redo","redo:","Z"),("Cut","cut:","x"),
+                               ("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")] {
+      edit.addItem(withTitle:L(title),action:NSSelectorFromString(action),keyEquivalent:key)
     }
-    let windows = submenu("窗口")
-    windows.addItem(withTitle:"打开主界面",action:#selector(showMainWindow),keyEquivalent:"").target = self
-    windows.addItem(withTitle:"最小化",action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
-    windows.addItem(withTitle:"关闭窗口",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
+    let windows = submenu(L("Window"))
+    windows.addItem(withTitle:L("Open main window"),action:#selector(showMainWindow),keyEquivalent:"").target = self
+    windows.addItem(withTitle:L("Minimize"),action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
+    windows.addItem(withTitle:L("Close window"),action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
     NSApp.mainMenu = bar
     NSApp.windowsMenu = windows
   }
@@ -1024,14 +1033,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     glass.restart(preview:true)
     updateUI()
   }
-  let dimItem=NSMenuItem(title:"合盖时内屏亮度调至 0",action:#selector(toggleDim),keyEquivalent:"")
+  let dimItem=NSMenuItem(title:L("Set internal display brightness to 0 when closed"),action:#selector(toggleDim),keyEquivalent:"")
   var lidValue:Bool?
   var busy=false
   var condensed = false
   func updateUI() {
     let c = controller
     dimItem.state=backlight.enabled ? .on:.off
-    dimItem.title=backlight.enabled && lidValue != true ? "合盖亮度调至 0（等待保持唤醒）":"合盖时内屏亮度调至 0"
+    dimItem.title=backlight.enabled && lidValue != true ? L("Closed-lid brightness 0 (waiting for wake)"):L("Set internal display brightness to 0 when closed")
     SettingsWindowManager.shared.editing?.update(c)
     quick.sync(c)
     let title = isPro ? c.bar.title(c.thermal, c.lastFans) : ""
@@ -1046,7 +1055,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       title.isEmpty
       ? NSImage(
         systemSymbolName: lidSleepItem.state == .on ? "sun.max.fill" : "laptopcomputer",
-        accessibilityDescription: "合盖不睡眠") : barImage(title, compact: condensed)
+        accessibilityDescription: L("Keep awake with lid closed")) : barImage(title, compact: condensed)
     button?.imagePosition = .imageOnly
     guard isPro else { return }
     let key = c.bar.sensor == "off" ? "cpu" : c.bar.sensor
@@ -1063,13 +1072,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     let behavior = fanControlBehavior(enabled:c.enabled, onlyClosed:c.onlyClosed, preset:c.presetName)
     let state = c.statusIssue
-      ?? (c.conflict ? "其他风扇应用正在运行 · 仅监测" : (c.enabled ? (c.waiting ? "等待合盖" : "正在调速") :
-          (c.unownedManual.isEmpty ? "仅监测" : "\(c.manualNames)仍处于手动模式")))
-    modeInfo.title = "\(state) · 开盖：\(behavior.open) · 合盖：\(behavior.closed)"
+      ?? (c.conflict ? L("Another fan app is running · Monitoring only") : (c.enabled ? (c.waiting ? L("Waiting for lid to close") : L("Controlling fans")) :
+          (c.unownedManual.isEmpty ? L("Monitoring only") : c.manualNames + L(" remain in manual mode"))))
+    modeInfo.title = state + " · " + L("Open lid: ") + behavior.open + " · " + L("Closed lid: ") + behavior.closed
     button?.toolTip =
       ([modeInfo, tempItem, fan0Item, fan1Item].filter { !$0.isHidden }.map(\.title)).joined(
         separator: "\n")
-    toggleItem.title = c.enabled ? "停止调速并恢复系统控制" : "启用当前预设调速"
+    toggleItem.title = c.enabled ? L("Stop fan control and restore system control") : L("Enable current preset control")
     closedItem.state = c.onlyClosed ? .on : .off
     installHelperItem.isHidden = writableSMCPath != nil
   }
@@ -1097,13 +1106,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
   }
 
-  // MARK: 动作
+  // MARK: Actions
 
   @objc func applyPreset(_ sender: NSMenuItem) {
     guard let name = sender.representedObject as? String else { return }
     guard SettingsWindowManager.shared.confirmDiscard() else {return}
     saveActivePreset(name)
-    guard loadConfig().activePreset==name else {message("无法切换预设，已保留当前设置");return}
+    guard loadConfig().activePreset==name else {message(L("Could not switch presets. Current settings were kept."));return}
     controller.lastTarget.removeAll()
     controller.tick()
     updateUI()
@@ -1111,11 +1120,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   @objc func restoreBuiltinPresets() {
     let alert = NSAlert()
-    alert.messageText = "恢复内置预设？"
-    alert.informativeText = "将重置均衡、静音、性能和全速预设，并移除自定义预设。"
+    alert.messageText = L("Restore built-in presets?")
+    alert.informativeText = L("This resets the Balanced, Silent, Performance, and Full speed presets and removes custom presets.")
     alert.alertStyle = .warning
-    alert.addButton(withTitle: "恢复")
-    alert.addButton(withTitle: "取消")
+    alert.addButton(withTitle: L("Restore"))
+    alert.addButton(withTitle: L("Cancel"))
     guard alert.runModal() == .alertFirstButtonReturn else { return }
     guard SettingsWindowManager.shared.confirmDiscard() else{return}
     controller.stop()
@@ -1163,10 +1172,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     #endif
     quick.dismiss()
     let alert = NSAlert()
-    alert.messageText = "\(names)仍处于手动模式"
-    alert.informativeText = "无法确认是哪款软件设置的。请先退出其他调速工具。恢复后将解除当前手动转速，保留已保存的曲线。"
-    alert.addButton(withTitle: startAfter ? "恢复并启用自定义" : "恢复系统自动")
-    alert.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
+    alert.messageText = names + L(" remain in manual mode")
+    alert.informativeText = L("The app that set this state cannot be identified. Quit other fan-control apps first. Recovery removes the current manual target and keeps the saved curve.")
+    alert.addButton(withTitle: L(startAfter ? "Restore and enable custom control" : "Restore system automatic"))
+    alert.addButton(withTitle: L("Cancel")).keyEquivalent = "\u{1b}"
     guard alert.runModal() == .alertFirstButtonReturn, ensureWritableSMC() else { return false }
     return c.recoverManual(pending)
   }
@@ -1177,9 +1186,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       restoreSystemFans()
       return
     } else {
-      if SettingsWindowManager.shared.editing?.flush()==false {message("请先修正无效的风扇设置。");return}
+      if SettingsWindowManager.shared.editing?.flush()==false {message(L("Fix the invalid fan settings first."));return}
       guard !otherController() else {
-        message("请先退出 Macs Fan Control 或其他 FanControl 实例，再启用调速。")
+        message(L("Quit Macs Fan Control or other FanControl instances before enabling fan control."))
         return
       }
       controller.tick()
@@ -1197,10 +1206,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc func authorizeSystemSetup() {
     guard !busy else { return }
     let alert = NSAlert()
-    alert.messageText = "一次性完成系统设置"
-    alert.informativeText = "Owlid 将在一次 macOS 管理员授权中安装风扇控制组件，并保留当前的合盖睡眠设置。若系统提供 Touch ID，可直接使用指纹确认。Owlid 不会读取或保存密码，也不会申请录屏或辅助功能权限。"
-    alert.addButton(withTitle: "继续授权")
-    alert.addButton(withTitle: "取消")
+    alert.messageText = L("Complete system setup once")
+    alert.informativeText = L("Owlid will install the fan helper and preserve the current closed-lid sleep setting in one macOS administrator authorization. Use Touch ID when macOS offers it. Owlid does not read or store passwords and does not request Screen Recording or Accessibility permission.")
+    alert.addButton(withTitle: L("Continue authorization"))
+    alert.addButton(withTitle: L("Cancel"))
     guard alert.runModal() == .alertFirstButtonReturn else { return }
     startSystemSetupAuthorization()
   }
@@ -1213,17 +1222,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     else { return }
     UserDefaults.standard.set(true, forKey: "systemSetupPromptShown")
     let alert = NSAlert()
-    alert.messageText = "完成 Owlid 系统设置"
-    alert.informativeText = "首次使用风扇控制前，需要安装受限控制组件。Owlid 会在一次 macOS 管理员授权中安装组件，并保留当前的合盖睡眠设置。若系统提供 Touch ID，可使用指纹确认。你也可以稍后在「通用设置」中完成。"
-    alert.addButton(withTitle: "一次性授权")
-    alert.addButton(withTitle: "稍后设置")
+    alert.messageText = L("Complete Owlid system setup")
+    alert.informativeText = L("The restricted fan helper must be installed before the first fan-control session. Owlid installs it in one macOS administrator authorization and preserves the current closed-lid sleep setting. Use Touch ID when available. You can also finish this later in General settings.")
+    alert.addButton(withTitle: L("Authorize once"))
+    alert.addButton(withTitle: L("Set up later"))
     guard alert.runModal() == .alertFirstButtonReturn else { return }
     startSystemSetupAuthorization()
   }
 
   private func startSystemSetupAuthorization() {
     guard let sleepDisabled = sleepFlag() else {
-      message("无法读取当前睡眠设置，未开始授权")
+      message(L("Could not read the current sleep setting. Authorization did not start."))
       return
     }
     busy = true
@@ -1239,9 +1248,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if result.success {
           self.controller.discover()
           self.controller.tick()
-          self.message("一次性系统设置已完成")
+          self.message(L("One-time system setup is complete"))
         } else {
-          self.message("系统设置未完成\n\n\(result.message)")
+          self.message(L("System setup did not finish")+"\n\n"+result.message)
         }
       }
     }
@@ -1252,10 +1261,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     if writableSMCPath != nil { return true }
     if showIntro {
       let alert = NSAlert()
-      alert.messageText = "安装控制组件"
-      alert.informativeText = "更改风扇转速需要管理员授权；组件只允许写入风扇相关的 SMC 键。"
-      alert.addButton(withTitle: "继续")
-      alert.addButton(withTitle: "取消")
+      alert.messageText = L("Install fan helper")
+      alert.informativeText = L("Changing fan speed requires administrator authorization. The helper can write only fan-related SMC keys.")
+      alert.addButton(withTitle: L("Continue"))
+      alert.addButton(withTitle: L("Cancel"))
       guard alert.runModal() == .alertFirstButtonReturn else { return false }
     }
     let result = installBundledSMCHelper()
@@ -1264,10 +1273,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       return true
     }
     let alert = NSAlert()
-    alert.messageText = "控制组件安装失败"
+    alert.messageText = L("Fan helper installation failed")
     alert.informativeText = result.message
     alert.alertStyle = .warning
-    alert.addButton(withTitle: "好")
+    alert.addButton(withTitle: L("OK"))
     alert.runModal()
     return false
   }
@@ -1351,7 +1360,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc func toggleLidSleep() {
     guard !busy else{return}
     guard let current = sleepFlag() else {
-      message("读取系统睡眠状态失败")
+      message(L("Could not read the system sleep state"))
       return
     }
     let p = Process()
@@ -1369,20 +1378,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.updateLidSleepItem()
         self.updateUI()
         if proc.terminationStatus != 0 || self.sleepFlag() != !current {
-          self.message("授权已取消或睡眠设置未生效")
+          self.message(L("Authorization was cancelled or the sleep setting did not take effect"))
         }
       }
     }
     do { try p.run() } catch {
       busy=false;updateLidSleepItem();updateUI()
-      message("无法请求系统授权")
+      message(L("Could not request system authorization"))
     }
   }
   func updateLidSleepItem() {
     let flag = sleepFlag()
     lidValue=flag
     backlight.schedule(self)
-    lidHeading.title=busy ? "正在等待授权…" : (flag == nil ? "无法读取睡眠状态" : "合盖行为  ·  电池与接电")
+    lidHeading.title=busy ? L("Waiting for authorization…") : (flag == nil ? L("Could not read the sleep state") : L("Lid behavior  ·  Battery and power"))
+    closedItem.title=L("Use the curve when closed (system automatic when open)")
+    sleepAllowedItem.title=L("Sleep allowed with lid closed")
+    lidSleepItem.title=L("Keep awake with lid closed")
     for item in [lidSleepItem,sleepAllowedItem]{item.action=busy ? nil:#selector(chooseLid(_:))}
     sleepAllowedItem.state=flag == false ? .on:.off
     lidSleepItem.state = flag == true ? .on : .off
@@ -1391,7 +1403,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func cleanupAndExit() {
     controller.stop()
     if !controller.touched.isEmpty || controller.ownsTestMode {
-      message("未能确认风扇已恢复自动控制。应用将继续重试，请检查控制组件。")
+      message(L("Automatic fan control was not confirmed. The app will keep retrying. Check the fan helper."))
       timer?.fireDate = Date()
       return
     }

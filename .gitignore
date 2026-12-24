@@ -1,15 +1,15 @@
-# macOS 系统垃圾文件
+# macOS metadata
 .DS_Store
 **/.DS_Store
 
-# QuickLook 调试日志
+# Quick Look logs
 ql.log
 
-# 编辑器 / 系统缓存
+# Editor and system caches
 *.swp
 ~$*
 
-# 本机构建缓存
+# Local build caches
 .build/
 .build-cache/
 .swift-module-cache/

@@ -45,14 +45,14 @@ final class FanDraft: ObservableObject {
   var error: String? {
     let validRange = fan.min...max(fan.min, fan.max)
     if mode == "fixed" {
-      guard let value=Double(rpm), validRange.contains(value),value.rounded()==value else {return "请输入范围内的整数转速"}
+      guard let value=Double(rpm), validRange.contains(value),value.rounded()==value else {return L("Enter an integer speed within the range")}
     }
     let v = points
-    if v.count < 2 || v.count != nodes.count { return nodes.first?.unit == .fahrenheit ? "请检查温度（32–230°F）和转速" : "请检查温度（0–110°C）和转速" }
-    if v.contains(where: { !validRange.contains($0[1]) }) { return "转速超出该风扇范围" }
+    if v.count < 2 || v.count != nodes.count { return nodes.first?.unit == .fahrenheit ? L("Check the temperature (32–230°F) and speed") : L("Check the temperature (0–110°C) and speed") }
+    if v.contains(where: { !validRange.contains($0[1]) }) { return L("Speed is outside this fan's range") }
     for (a, b) in zip(v, v.dropFirst()) {
-      if a[0] >= b[0] { return "温度必须从低到高，不能重复" }
-      if a[1] > b[1] { return "升温时目标转速不能降低" }
+      if a[0] >= b[0] { return L("Temperatures must increase without duplicates") }
+      if a[1] > b[1] { return L("Target speed cannot decrease as temperature rises") }
     }
     return nil
   }
@@ -90,13 +90,13 @@ final class FanDraft: ObservableObject {
     if node.temp != nodes[i].temp || node.rpm != nodes[i].rpm { nodes[i]=node }
   }
   var result:Preset {
-    Preset(description:"自定义预设",sensor:sensor,fans:nil,curve:points,perFan:nil,
+    Preset(description:"Custom preset",sensor:sensor,fans:nil,curve:points,perFan:nil,
            fixedRPM:mode=="fixed" ? Double(rpm):nil)
   }
 }
 
 enum Page:String,CaseIterable,Identifiable {
-  case home="合盖控制",curve="风扇曲线",display="菜单栏显示",general="通用设置"
+  case home="Lid control",curve="Fan curve",display="Menu bar",general="General"
   var id:String{rawValue}
   var icon:String{switch self{case .home:return "laptopcomputer";case .curve:return "fan";case .display:return "menubar.rectangle";case .general:return "gearshape"}}
 }
@@ -136,6 +136,7 @@ final class EditorModel: ObservableObject {
   @Published var fanMode:FanControlState = .unreadable
   @Published var saveIssue:String?
   @Published var saved=false
+  @Published var language:AppLanguage = LanguageCenter.shared.language
   private var pending:Timer?
   private var savedPreset:Preset?
   @Published var previous:Preset?
@@ -153,19 +154,19 @@ final class EditorModel: ObservableObject {
     guard dirty else {saveIssue=nil;return true}
     guard let d=draft,!d.dragging else{return false}
     guard d.error==nil else {saveIssue=d.error;return false}
-    guard d.mode=="fixed" || sensors.contains(d.sensor) else {saveIssue="请选择可用的温度传感器";return false}
+    guard d.mode=="fixed" || sensors.contains(d.sensor) else {saveIssue=L("Choose an available temperature sensor");return false}
     var presets=loadPresets()
     guard loadConfig().activePreset==name,let original=presets[name],original==savedPreset else {
-      saveIssue="预设已变化，请重新载入";return false
+      saveIssue=L("The preset changed. Reload it.");return false
     }
     if original.perFan != nil {
       let backup=configDir.appendingPathComponent("presets-before-unified-"+UUID().uuidString+".json")
       do {try FileManager.default.copyItem(at:presetsFile,to:backup)}
-      catch {saveIssue="旧预设备份失败，未更改原文件";return false}
+      catch {saveIssue=L("Could not back up the old preset. The original file was not changed.");return false}
     }
     let next=d.result
     presets[name]=next
-    guard savePresets(presets) else {saveIssue="写入失败，仍使用上次设置";return false}
+    guard savePresets(presets) else {saveIssue=L("Write failed. The previous settings remain active.");return false}
     previous=original.unified(named:name)
     savedPreset=next
     baseline=signature
@@ -197,6 +198,12 @@ final class EditorModel: ObservableObject {
   var app:AppDelegate {NSApp.delegate as! AppDelegate}
   var controller:Controller {app.controller}
   var scale:Scale{bar.scale}
+  func t(_ key:String)->String { language.text(key) }
+  func setLanguage(_ next:AppLanguage) {
+    LanguageCenter.shared.set(next)
+    language=next
+    app.updateUI()
+  }
   var barTitle:String{bar.title(thermal,readings)}
   var signature:String {
     guard let f=draft else{return ""}
@@ -218,6 +225,7 @@ final class EditorModel: ObservableObject {
     baseline=signature
   }
   func update(_ c:Controller){
+    language=LanguageCenter.shared.language
     if name != c.presetName || (draft==nil && !c.lastFans.isEmpty){reload(c)}
     if bar.scale != c.bar.scale,let f=draft {
       let callback=f.changed;f.changed=nil
@@ -240,30 +248,30 @@ final class EditorModel: ObservableObject {
     fanNotice=""
     if c.conflict {
       fanMode = .conflict
-      fanNotice="检测到其他风扇调速软件"
-      stateText="请在另一款软件中恢复自动并退出。Owlid 会自动重新检测。"
+      fanNotice=t("Another fan-control app was detected")
+      stateText=t("Restore automatic control in the other app and quit it. Owlid will check again automatically.")
     } else if c.hasPendingRelease && !c.enabled {
       fanMode = .retrying
-      fanNotice="正在将风扇交还给 macOS"
-      stateText="上次恢复没有成功，Owlid 会继续重试。请保持应用运行。"
+      fanNotice=t("Returning fan control to macOS")
+      stateText=t("The last hand-back did not complete. Owlid will keep retrying. Leave the app running.")
     } else if c.enabled {
       fanMode = .custom
-      stateText=c.statusIssue ?? (c.waiting ? "开盖时由系统调速，合盖后自动启用预设" : "")
+      stateText=c.statusIssue ?? (c.waiting ? t("System control while open, preset control after closing") : "")
     } else if c.verifiedAuto {
       fanMode = .system
       stateText=c.statusIssue ?? ""
     } else if c.completeFanModes && !c.unownedManual.isEmpty {
       fanMode = .manual
       let fans=c.unownedManual
-      fanNotice = (fans.count == 1 ? c.manualNames : "两侧风扇") + "仍处于手动模式"
+      fanNotice = (fans.count == 1 ? c.manualNames : t("Both fans")) + t(" remain in manual mode")
       let targets=fans.map { fan in
         (fans.count == 1 ? "" : fanLabel(fan.id,c.lastFans.count)+" ") + "\(Int(fan.target)) RPM"
-      }.joined(separator:"、")
-      stateText="目标转速 \(targets)。" + (c.statusIssue ?? "Owlid 未在调速。请先退出其他调速工具。")
+      }.joined(separator:language == .chinese ? "、" : ", ")
+      stateText=t("Target speed ") + targets + (language == .chinese ? "。" : ". ") + (c.statusIssue ?? t("Owlid is not controlling the fans. Quit other fan-control apps first."))
     } else {
       fanMode = .unreadable
-      fanNotice="无法读取完整的风扇状态"
-      stateText="Owlid 已暂停调速。请重新检测，仍然失败时请重启 Mac。"
+      fanNotice=t("Could not read a complete fan state")
+      stateText=t("Owlid paused fan control. Rescan, and restart the Mac if the problem continues.")
     }
   }
   func change(_ apply:(inout BarChoice)->Void){var b=bar;apply(&b);app.commitBar(b)}
@@ -329,7 +337,7 @@ final class SettingsWindowManager:NSObject,NSWindowDelegate{
   func confirmDiscard()->Bool{
     guard let model=editing,model.dirty else{return true}
     if model.flush() {return true}
-    let a=NSAlert();a.messageText="这次修改无法保存，要放弃修改吗？";a.addButton(withTitle:"继续编辑");a.addButton(withTitle:"放弃修改")
+    let a=NSAlert();a.messageText=L("These changes could not be saved. Discard them?");a.addButton(withTitle:L("Continue editing"));a.addButton(withTitle:L("Discard changes"))
     guard a.runModal() == .alertSecondButtonReturn else{return false}
     model.reload(model.controller)
     return true
@@ -341,41 +349,41 @@ final class SettingsWindowManager:NSObject,NSWindowDelegate{
     var presets = loadPresets()
     var name = model.name
     guard name == loadConfig().activePreset else {
-      alertError("当前预设已改变，请关闭窗口重新打开")
+      alertError(L("The active preset changed. Close and reopen the window."))
       return
     }
-    guard let d=model.draft, presets[name] != nil else {alertError("请重新读取预设");return}
+    guard let d=model.draft, presets[name] != nil else {alertError(L("Reload the preset"));return}
     if let issue=d.error {alertError(issue);return}
     if d.mode=="curve" && !model.sensors.contains(d.sensor) {
-      alertError("请选择可用的温度传感器")
+      alertError(L("Choose an available temperature sensor"))
       return
     }
     do {
       let a = NSAlert()
-      a.messageText = "复制为新预设"
+      a.messageText = L("Duplicate preset")
       let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
-      field.placeholderString = "预设名称"
+      field.placeholderString = L("Preset name")
       a.accessoryView = field
-      a.addButton(withTitle: "保存")
-      a.addButton(withTitle: "取消")
+      a.addButton(withTitle: L("Save"))
+      a.addButton(withTitle: L("Cancel"))
       a.window.initialFirstResponder = field
       guard a.runModal() == .alertFirstButtonReturn else { return }
       name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
       guard !name.isEmpty, name.count <= 40, presets[name] == nil else {
-        alertError("请使用未占用的名称，长度为 1–40 个字符")
+        alertError(L("Use an unused name with 1–40 characters"))
         return
       }
     }
     presets=loadPresets()
-    guard presets[name]==nil, !presets.isEmpty else {alertError("预设已变化，未复制");return}
+    guard presets[name]==nil, !presets.isEmpty else {alertError(L("The preset changed. Nothing was duplicated."));return}
     presets[name]=d.result
     guard savePresets(presets) else {
-      alertError("无法写入预设文件")
+      alertError(L("Could not write the preset file"))
       return
     }
     saveActivePreset(name)
     guard loadConfig().activePreset == name else {
-      alertError("预设已保存，切换失败")
+      alertError(L("Preset saved, but switching failed"))
       return
     }
     c.lastTarget.removeAll()
@@ -385,10 +393,10 @@ final class SettingsWindowManager:NSObject,NSWindowDelegate{
   }
   private func alertError(_ msg: String) {
     let a = NSAlert()
-    a.messageText = "无法应用"
+    a.messageText = L("Could not apply")
     a.informativeText = msg
     a.alertStyle = .warning
-    a.addButton(withTitle: "好")
+    a.addButton(withTitle: L("OK"))
     a.runModal()
   }
 }

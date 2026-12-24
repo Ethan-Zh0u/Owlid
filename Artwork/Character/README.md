@@ -1,47 +1,47 @@
-# Owlid · 合盖，依然清醒
+# Owlid character artwork
 
-她在合盖的电脑上值夜。看见你回来，先抬起一只手，轻轻挥两下。过一会儿像听见什么似的，歪头看看你，眨一下眼。允许睡眠后，她把脸枕进袖口，呼吸时呆毛也跟着轻轻起伏。
+She keeps watch beside a closed Mac. When you return, she raises one hand and gives two small waves. After a while she tilts her head as if she heard something and blinks once. When sleep is allowed, she rests her face on her sleeve and her ahoge rises and falls with each breath.
 
-## 造型
+## Design
 
-短耳羽的两点浅斑、心形的奶白鬓发和弯月形呆毛是两种比例共有的轮廓。领口的小月牙与四角星呼应呆毛。披肩两侧的深棕色拼片取自层叠飞羽，腰后没有额外的翅膀。Q 版保留圆脸和较高的眼睛，正常比例采用横长的杏眼。角色图以已确认的 Owlid V7 面部为依据，使用图像生成工具绘制。各视角有少量手绘风格的发束和衣褶差异。
+The short feather tufts with two pale spots, heart-shaped cream sidelocks, and crescent ahoge define both proportions. The small crescent and four-point star at the collar echo the ahoge. The dark brown panels at the sides of the capelet come from layered flight feathers. There are no extra wings at the waist. The chibi version keeps a round face and higher eyes. The normal proportion uses wide almond-shaped eyes. The artwork is based on the approved Owlid V7 face and was drawn with image-generation tools. Some views have small hand-drawn differences in hair strands and clothing folds.
 
-| 文件 | 内容 |
+| File | Contents |
 |---|---|
-| Chibi.png | 三头身正面、侧面、背面，笑脸、睡姿和服装细节 |
-| Standard.png | 正常比例三视图，头像、月牙领扣、耳羽和色板 |
-| Portraits.png | 两种比例的透明全身立绘 |
-| Expressions.png | 正常比例的 8 种表情 |
-| Motion.png | Q 版动作原画，按 4 × 4 排列 |
-| Breathing.png | 独立的 8 帧呼吸原画，按 4 × 2 排列 |
-| Wake.png | 10 × 7 的动作帧，依次抬头、睁眼、微笑、抬手和转腕 |
-| Rest.png | 13 × 19 的动作帧，每格 224 像素，包含待机、入睡和呼吸 |
-| WakeSources/ | 睁眼分镜、袖口、正脸单眼笑原画和生成提示词 |
-| Prompts.txt | 六张原画各自的参考顺序和生成提示词 |
+| `Chibi.png` | Three-head-tall front, side, and back views with smiles, sleep poses, and clothing details |
+| `Standard.png` | Normal-proportion turnaround with portrait, collar pin, ear feathers, and color swatches |
+| `Portraits.png` | Transparent full-body art in both proportions |
+| `Expressions.png` | Eight normal-proportion expressions |
+| `Motion.png` | Chibi motion drawings arranged as a 4 × 4 sheet |
+| `Breathing.png` | Eight independent breathing drawings arranged as a 4 × 2 sheet |
+| `Wake.png` | A 10 × 7 motion sheet covering the head lift, open eyes, smile, raised hand, and wrist turn |
+| `Rest.png` | A 13 × 19 sheet of 224-pixel cells covering idle, sleep, and breathing |
+| `WakeSources/` | Eye-opening storyboards, sleeve references, a winking portrait, and generation prompts |
+| `Prompts.txt` | Reference order and generation prompts for the six original sheets |
 
-动作表按行从左到右排列。Wake.png 使用新原画和 Motion 的 00、03 至 06，按袖口基线对齐后，用 RIFE 4.9 离线补帧。第 38、44、54、60、70 张分别是睁眼、微笑、抬手、掌心朝前和手腕外摆。Rest.png 使用 Motion 的眨眼和侧耳表情、WakeSources 中的正脸单眼笑与抬头分镜，以及 Breathing 的 8 张原画。先按袖口基线对齐，再用 RIFE 4.9 在透明原画之间补帧，最后才采样成点阵。以下编号从 1 开始。
+The motion sheets are read row by row from left to right. `Wake.png` uses the new drawings and Motion frames 00 and 03 through 06, aligned to the sleeve baseline and interpolated offline with RIFE 4.9. Frames 38, 44, 54, 60, and 70 show the open eyes, smile, raised hand, forward-facing palm, and outward wrist turn. `Rest.png` uses the Motion blink and side-ear expressions, the winking portrait and head-lift storyboard from `WakeSources`, and the eight breathing drawings. The sources are aligned to the sleeve baseline, interpolated with RIFE 4.9, and sampled into the final sprite sheet. Frame numbers below start at 1.
 
-| 帧 | 动作 |
+| Frames | Action |
 |---|---|
-| 1–52 | 轻轻侧头、回正、单眼笑 |
-| 53–58 | 眨眼，睁眼时逆序播放 |
-| 59–138 | 慢慢合眼，头靠向袖口 |
-| 139–247 | 从吸气到呼气，往返一轮 216 帧 |
+| 1–52 | A gentle head tilt, return to center, and one-eye smile |
+| 53–58 | Blink, with the opening played in reverse |
+| 59–138 | Slowly close the eyes and settle onto the sleeve |
+| 139–247 | One 216-frame inhale-to-exhale cycle |
 
-## 应用播放
+## Playback in the app
 
-| 状态 | 动作 |
+| State | Motion |
 |---|---|
-| 保持唤醒 | 打开界面后用约 2 秒抬手、挥手、放下手臂。之后每 12 秒重复眨眼、歪头倾听、单眼笑和静候。 |
-| 切换 | 从睡眠切换到唤醒时，先用约 0.63 秒抬头睁眼，再打招呼。关闭时先收手或回正，再用 1.35 秒闭眼趴下。脸颊落在袖口后开始呼气，第一颗 Z 逐渐浮现。 |
-| 允许睡眠 | 双臂交叠，脸颊随着呼吸起伏。一轮约 3.6 秒，Z 字向右上方飘走。 |
-| 减少动态效果 | 直接显示睁眼微笑或闭眼趴睡的静帧。 |
+| Awake | After the interface opens, she raises a hand, waves, and lowers it over about two seconds. She then repeats a blink, listening tilt, one-eye smile, and quiet idle every 12 seconds. |
+| Transition | Waking starts with a head lift and open eyes over about 0.63 seconds, followed by the greeting. Going to sleep first lowers the hand or returns the head to center, then settles face-down over 1.35 seconds. The first Z appears after the cheek reaches the sleeve. |
+| Sleep allowed | Her arms overlap and her cheek moves with the breath. One cycle takes about 3.6 seconds, with the Z drifting to the upper right. |
+| Reduced motion | The app shows a still open-eye smile or a still face-down sleep pose. |
 
-唤醒、挥手、待机、入睡和呼吸按每秒 60 帧排定时间，动作停顿时保持同一帧。手腕回摆和手臂放下时逆序使用同一组图片。补帧已保存在 Wake.png 和 Rest.png，构建和运行都不需要模型。
+Wake, wave, idle, sleep, and breathing are scheduled at 60 frames per second. Held poses keep the same frame. The wrist return and arm lowering reuse the same image sequence in reverse. The interpolated frames are stored in `Wake.png` and `Rest.png`, so the build and the app do not need a model.
 
-应用根据「合盖保持唤醒」的开关选择表情。暗色和浅色外观均支持两种状态。真正进入系统睡眠后，动画也会暂停。
+The app selects the expression from the **Keep awake with lid closed** setting. Both light and dark appearances support both states. The animation pauses during actual system sleep.
 
-项目内运行 `./build.sh` 会利用 macOS 自带图像框架，把原画分别转换成 68 × 68 和 112 × 112 个采样点的透明帧。更新原画布局时需同步核对 Artwork/Sprites.swift 中的裁切基线与 Owl.swift 的帧次序。要重新导出透明分图和点阵，可在项目根目录运行以下命令。
+Running `./build.sh` uses the macOS image frameworks to convert the source art into transparent frames sampled at 68 × 68 and 112 × 112. When updating a source layout, check the crop baseline in `Artwork/Sprites.swift` and the frame order in `Owl.swift`. To export transparent frames and sprites again, run this command from the repository root.
 
 ```sh
 swift Artwork/Sprites.swift .build/OwlidV7 --originals

@@ -295,16 +295,16 @@ struct CompactView:View {
     }
     HStack{
       Button{m.app.quick.dismiss();m.app.openGeneral()}label:{Image(systemName:"gearshape").font(.system(size:17,weight:.medium)).frame(width:33,height:33).background(Color.typeInk.opacity(0.055),in:Circle())}
-       .help("通用设置").accessibilityLabel("通用设置")
+       .help(L("General")).accessibilityLabel(L("General"))
       Spacer()
     }.buttonStyle(.plain)
    }.padding(.horizontal,3).padding(.bottom,16)
    VStack(spacing:0){
-     line(lit ? "sun.max":"moon","合盖保持唤醒",lit){m.setLid($0)}
+     line(lit ? "sun.max":"moon",L("Keep awake with lid closed"),lit){m.setLid($0)}
      Divider().padding(.horizontal,13)
-     line("sun.min","合盖亮度调至 0",m.dim){_ in m.app.toggleDim()}
+     line("sun.min",L("Set brightness to 0 when closed"),m.dim){_ in m.app.toggleDim()}
      if m.dim && !lit || m.dimIssue != nil {
-       Text(m.dimIssue ?? "保持唤醒时生效").font(.caption).foregroundStyle(Color.softInk).padding(.bottom,10)
+       Text(m.dimIssue ?? L("Active while closed-lid wake is enabled")).font(.caption).foregroundStyle(Color.softInk).padding(.bottom,10)
      }
      if isPro {
        Divider().padding(.horizontal,13)
@@ -317,18 +317,18 @@ struct CompactView:View {
        let k=m.bar.sensor=="off" ? "cpu":m.bar.sensor
        Button{m.app.quick.dismiss();m.app.openDisplay()}label:{
          Label(m.scale.text(m.thermal.read(k)),systemImage:"thermometer.medium").frame(maxWidth:.infinity).contentShape(Rectangle())
-       }.help(Thermal.label(k)+" · 菜单栏显示")
+       }.help(Thermal.label(k)+" · Menu bar")
        Divider().frame(height:15)
        Button{m.app.quick.dismiss();m.app.openCurve()}label:{
          Label(speed,systemImage:"fan").frame(maxWidth:.infinity).contentShape(Rectangle())
-       }.help("打开风扇曲线")
+       }.help(L("Open fan curve"))
      }.buttonStyle(.plain).font(.system(size:12,weight:.medium,design:.rounded)).monospacedDigit()
       .foregroundStyle(Color.softInk).padding(.top,14).padding(.bottom,2)
    }
    Button{m.app.showMainWindow()}label:{
      HStack(spacing:9){
        Image(systemName:"macwindow").frame(width:20)
-       Text("打开主界面").font(.system(size:14,weight:.medium))
+       Text(L("Open main window")).font(.system(size:14,weight:.medium))
        Spacer()
        Image(systemName:"arrow.up.forward").font(.system(size:12,weight:.medium)).foregroundStyle(Color.softInk)
      }.padding(.horizontal,15).frame(height:39).background(Color.typeInk.opacity(0.065),in:RoundedRectangle(cornerRadius:12))
@@ -351,7 +351,7 @@ struct CompactView:View {
      Image(systemName:icon).font(.system(size:16,weight:.medium)).frame(width:20)
      Text(title).font(.system(size:14,weight:.medium))
      Spacer()
-     if m.busy && title=="合盖保持唤醒"{ProgressView().controlSize(.small)}
+     if m.busy && title==L("Keep awake with lid closed"){ProgressView().controlSize(.small)}
      else{Flip(title,value,action)}
    }.frame(height:48).padding(.horizontal,15)
  }

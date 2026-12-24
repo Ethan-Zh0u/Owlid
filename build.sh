@@ -10,10 +10,11 @@ app="$stage/$name.app"
 dir="$app/Contents"
 mkdir -p "$dir/MacOS" "$dir/Resources"
 cp assets/AppIcon.icns LICENSE NOTICE DefaultPresets.json "$dir/Resources/"
+cp -R zh-Hans.lproj "$dir/Resources/"
 swift Artwork/Sprites.swift "$dir/Resources/OwlidV7"
 clang -target arm64-apple-macos13.0 -Wall -Wextra -O2 smc.c -framework IOKit -framework CoreFoundation -o "$dir/MacOS/smc"
 codesign -f -s - "$dir/MacOS/smc"
-swiftc -target arm64-apple-macos13.0 -O FanControl.swift Monitor.swift SettingsView.swift Desk.swift Backlight.swift LidGlass.swift LidSensor.swift VariableBlurLayer.swift Owl.swift -o "$dir/MacOS/LidControl"
+swiftc -target arm64-apple-macos13.0 -O Localization.swift FanControl.swift Monitor.swift SettingsView.swift Desk.swift Backlight.swift LidGlass.swift LidSensor.swift VariableBlurLayer.swift Owl.swift -o "$dir/MacOS/LidControl"
 cat > "$dir/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -24,7 +25,9 @@ cat > "$dir/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.7.1</string>
-<key>CFBundleVersion</key><string>13</string>
+<key>CFBundleVersion</key><string>14</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>LSMultipleInstancesProhibited</key><true/>

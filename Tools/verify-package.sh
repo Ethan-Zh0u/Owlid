@@ -22,11 +22,12 @@ done
 if (( EUID != 0 )); then
   for bad in invalid '' 0 -1 NaN Inf 1200abc 1200.5 30000; do
     if "$dir/MacOS/smc" -w F0Tg "$bad" >"$tmp/error" 2>&1; then exit 1; fi
-    grep -q "写入值无效" "$tmp/error"
+    grep -qx "ERROR: invalid write value" "$tmp/error"
   done
   rm "$tmp/error"
 fi
-for f in LICENSE NOTICE DefaultPresets.json; do cmp "$f" "$dir/Resources/$f"; done
+plutil -lint "$dir/Resources/zh-Hans.lproj/Localizable.strings"
+for f in LICENSE NOTICE DefaultPresets.json zh-Hans.lproj/Localizable.strings; do cmp "$f" "$dir/Resources/$f"; done
 [[ -s "$dir/Resources/AppIcon.icns" ]]
 [[ "$(plutil -extract CFBundleIdentifier raw "$dir/Info.plist")" == local.ethan.LidControl ]]
 [[ "$(plutil -extract LSMinimumSystemVersion raw "$dir/Info.plist")" == 13.0 ]]
@@ -35,7 +36,7 @@ for size in compact regular; do
   for (( i=0; i<frames; i++ )); do [[ -s "$dir/Resources/OwlidV7/$size-$i.png" ]]; done
 done
 # Fail if stale or personal files slipped into the archive.
-[[ "$(find "$tmp" -type f | wc -l | tr -d ' ')" == $((8+2*frames)) ]]
+[[ "$(find "$tmp" -type f | wc -l | tr -d ' ')" == $((9+2*frames)) ]]
 [[ -z "$(find "$tmp" -type l -print)" ]]
 swiftc -typecheck LidSensor.swift Tools/LidProbe.swift
 (cd dist && shasum -a 256 Owlid.app.zip > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
