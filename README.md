@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/README-icon-macbook.png" alt="Owlid MacBook side-profile icon" width="112">
+  <img src="Artwork/Owlid.png" alt="Owlid owl icon" width="112">
   <h1>Owlid</h1>
   <p>A macOS utility for closed-lid control and coordinated fan control on Apple silicon MacBooks.</p>
   <p>
