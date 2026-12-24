@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="Artwork/Owlid.png" alt="Owlid icon" width="128">
+  <img src="assets/README-icon.png" alt="Owlid icon" width="128">
   <h1>Owlid</h1>
   <p>A focused macOS utility for closed-lid control, temperature curves, and coordinated fan control on Apple silicon MacBook Pro.</p>
   <p>
