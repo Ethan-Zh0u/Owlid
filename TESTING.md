@@ -19,7 +19,7 @@ The mock suite covers the following cases.
 - Text entry, dragging, fixed-speed round trips, undo, legacy backup, concurrent edits, and Celsius/Fahrenheit changes. System automatic mode saves presets without taking over the fans.
 - One shared target with independent hardware limits. The suite covers foreign manual mode, delayed controller reads, one-sided write failure, timeouts, sustained zero RPM, sensor loss, CPU and GPU thermal protection. It does not intentionally stall or overheat hardware.
 - Unknown lid state, an offline internal display, an external display, brightness write failure, reconnection, handing control back before sleep, and reacquiring it after wake.
-- The scope of one-time administrator authorization, native Touch ID or password fallback when macOS offers it, cancellation without side effects, and separate actions for the Quick menu settings button and the main-window button.
+- The authorization decision paths, post-authorization helper and sleep-state verification, cancellation handling, and separate actions for the Quick menu settings button and the main-window button. The mock suite does not invoke macOS SecurityAgent, Touch ID, or the administrator password prompt.
 
 ## Hardware steps
 
@@ -54,3 +54,5 @@ Real lid transitions use the existing privileged fan-write component. High-tempe
 ## Distribution
 
 The local package uses an ad hoc signature. A valid package signature does not establish Developer ID signing, notarization, or Gatekeeper acceptance. The source and release package should come from the same version and include `LICENSE`, `NOTICE`, and the corresponding source. Before release, recheck privileged-component installation and upgrade behavior on a separate device, including authorization cancellation, compatibility with an older helper, and recovery. Do not publish `.build`, hardware CSV files, personal configuration, or old files from `dist`.
+
+Before a public release, perform one manual administrator-authorization check on the target Mac. Start the setup from General settings, complete it with Touch ID when offered, and verify that the helper is setuid-root and the closed-lid sleep value is unchanged. Repeat once with **Cancel** and verify that neither the helper nor the sleep setting changes. This manual step is intentionally separate from the mock suite.

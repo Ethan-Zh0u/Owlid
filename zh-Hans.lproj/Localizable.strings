@@ -212,6 +212,8 @@
 "System authorization needs user interaction." = "系统授权需要用户交互。";
 "System authorization failed" = "系统授权失败";
 "Could not change Dock icon visibility. Reopen Owlid and try again." = "无法更改 Dock 图标显示状态，请重新打开 Owlid 后重试。";
+"Could not enable launch at login" = "无法启用登录时启动";
+"Could not disable launch at login" = "无法关闭登录时启动";
 "Closed-lid brightness 0 (waiting for wake)" = "合盖亮度为 0（等待唤醒）";
 "Another fan app is running · Monitoring only" = "其他风扇应用正在运行 · 仅监测";
 "Waiting for lid to close" = "等待合盖";

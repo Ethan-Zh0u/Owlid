@@ -288,6 +288,8 @@ struct BrandHeader:View {
 
 struct CompactView:View {
  static let panelWidth:CGFloat = 310
+ static let cardWidth:CGFloat = panelWidth - 28
+ static let cardContentWidth:CGFloat = cardWidth - 30
  @EnvironmentObject var m:EditorModel
  @Environment(\.colorScheme) var scheme
  var body:some View{
@@ -316,20 +318,25 @@ struct CompactView:View {
        Divider().padding(.horizontal,13)
        FanControls(compact:true)
      }
-   }.frame(width:Self.panelWidth - 28,alignment:.leading)
+   }.frame(width:Self.cardWidth,alignment:.leading)
+     .transaction { transaction in transaction.animation = nil }
      .background(Color.surface.opacity(dark ? 0.6:0.77),in:RoundedRectangle(cornerRadius:18))
      .overlay(RoundedRectangle(cornerRadius:18).strokeBorder(Color.typeInk.opacity(0.10),lineWidth:0.8))
    if fanControlAvailable {
      HStack(spacing:0){
+       let metricWidth = (Self.cardWidth - 1) / 2
        let k=m.bar.sensor=="off" ? "cpu":m.bar.sensor
        Button{m.app.quick.dismiss();m.app.openDisplay()}label:{
-         Label(m.scale.text(m.thermal.read(k)),systemImage:"thermometer.medium").frame(maxWidth:.infinity).contentShape(Rectangle())
+         Label(m.scale.text(m.thermal.read(k)),systemImage:"thermometer.medium")
+           .frame(width:metricWidth,alignment:.leading).contentShape(Rectangle())
        }.help(Thermal.label(k)+" · Menu bar")
        Divider().frame(height:15)
        Button{m.app.quick.dismiss();m.app.openCurve()}label:{
-         Label(speed,systemImage:"fan").frame(maxWidth:.infinity).contentShape(Rectangle())
+         Label(speed,systemImage:"fan")
+           .frame(width:metricWidth,alignment:.leading).contentShape(Rectangle())
        }.help(L("Open fan curve"))
-     }.buttonStyle(.plain).font(.system(size:12,weight:.medium,design:.rounded)).monospacedDigit()
+     }.frame(width:Self.cardWidth)
+      .buttonStyle(.plain).font(.system(size:12,weight:.medium,design:.rounded)).monospacedDigit()
       .foregroundStyle(Color.softInk).padding(.top,14).padding(.bottom,2)
    }
    Button{m.app.showMainWindow()}label:{
@@ -354,12 +361,17 @@ struct CompactView:View {
    return b.title(m.thermal,m.readings)
  }
  func line(_ icon:String,_ title:String,_ value:Bool,_ action:@escaping (Bool)->Void)->some View{
-   HStack(spacing:10){
+     HStack(spacing:10){
      Image(systemName:icon).font(.system(size:16,weight:.medium)).frame(width:20)
-     Text(title).font(.system(size:14,weight:.medium)).frame(maxWidth:.infinity,alignment:.leading)
-     if m.busy && title==L("Keep awake with lid closed"){ProgressView().controlSize(.small)}
-     else{Flip(title,value,action)}
-   }.frame(height:48).padding(.horizontal,15)
+     Text(title).font(.system(size:14,weight:.medium))
+       .frame(width:Self.cardContentWidth - 20 - 20 - 52,alignment:.leading)
+       .multilineTextAlignment(.leading)
+     if m.busy && title==L("Keep awake with lid closed"){
+       ProgressView().controlSize(.small).frame(width:52,alignment:.center)
+     } else {
+       Flip(title,value,action).frame(width:52,alignment:.center)
+     }
+   }.frame(width:Self.cardContentWidth,height:48,alignment:.leading).padding(.horizontal,15)
  }
 }
 final class QuickWindow:NSPanel {
@@ -420,16 +432,8 @@ final class Quick:NSObject {
    }
  }
  func sync(_ c:Controller){
-   guard open,let w=panel,let host=w.contentView else{return}
+   guard open, panel != nil else{return}
    model?.update(c)
-   DispatchQueue.main.async{ [weak self,weak w] in
-     guard let w=w,self?.open==true,self?.panel === w else{return}
-     let height=host.fittingSize.height
-     if abs(w.frame.height-height)>0.5{
-       var frame=w.frame;frame.origin.y=frame.maxY-height;frame.size.height=height
-       w.setFrame(frame,display:true)
-     }
-   }
  }
  func dismiss(){
    if let global=global{NSEvent.removeMonitor(global)}

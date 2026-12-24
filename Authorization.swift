@@ -1,6 +1,7 @@
 import Foundation
 
 private let authorizationOutputLimit = 8 * 1024
+private let authorizationExitMarker = "__OWLID_EXIT_STATUS__="
 
 private struct AuthorizedCommandResult {
   let authorizationStatus: Int32
@@ -88,6 +89,14 @@ private func authorizationFailureMessage(
   }
 }
 
+private func authorizationOutputWithoutMarker(_ output: String) -> String {
+  output
+    .split(separator: "\n", omittingEmptySubsequences: false)
+    .filter { !$0.contains(authorizationExitMarker) }
+    .joined(separator: "\n")
+    .trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
 func authorizedShellCommand(
   _ command: String,
   operation: String,
@@ -95,10 +104,18 @@ func authorizedShellCommand(
 ) -> (success: Bool, message: String) {
   let prompt = L("Owlid needs administrator permission to ") + operation + ". " +
     L("Use Touch ID when macOS offers it, or enter the administrator password.")
-  let result = runAuthorizedCommand(
+  let rawResult = runAuthorizedCommand(
     "/bin/sh",
-    arguments: ["-c", command],
+    arguments: [
+      "-c",
+      "{ \(command); code=$?; printf '\\n\(authorizationExitMarker)%d\\n' \"$code\"; exit \"$code\"; }"
+    ],
     prompt: prompt
+  )
+  let result = AuthorizedCommandResult(
+    authorizationStatus: rawResult.authorizationStatus,
+    exitStatus: rawResult.exitStatus,
+    output: authorizationOutputWithoutMarker(rawResult.output)
   )
   guard result.succeeded else {
     return (false, authorizationFailureMessage(result, fallback: fallback))
@@ -111,15 +128,6 @@ func authorizedPMSet(
   operation: String,
   fallback: String
 ) -> (success: Bool, message: String) {
-  let prompt = L("Owlid needs administrator permission to ") + operation + ". " +
-    L("Use Touch ID when macOS offers it, or enter the administrator password.")
-  let result = runAuthorizedCommand(
-    "/usr/bin/pmset",
-    arguments: arguments,
-    prompt: prompt
-  )
-  guard result.succeeded else {
-    return (false, authorizationFailureMessage(result, fallback: fallback))
-  }
-  return (true, "")
+  let command = ([shellQuote("/usr/bin/pmset")] + arguments.map(shellQuote)).joined(separator: " ")
+  return authorizedShellCommand(command, operation: operation, fallback: fallback)
 }

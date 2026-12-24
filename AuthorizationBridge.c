@@ -15,7 +15,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+static const char *kExitStatusMarker = "__OWLID_EXIT_STATUS__=";
 
 static void clear_output(char *output, size_t output_size)
 {
@@ -95,16 +98,17 @@ int32_t owlid_run_authorized(const char *tool_path,
         return status;
     }
 
-    /* The legacy API writes the launched process ID as the first line. */
-    long child_pid = -1;
+    /*
+     * The SDK defines this as a bidirectional stdio channel. It is not a
+     * reliable PID channel, so the first output line must never be consumed as
+     * a process identifier. Send EOF to the child's stdin while retaining the
+     * read side, then collect the command's stdout and stderr until the child
+     * closes the channel.
+     */
     if (communication_pipe != NULL) {
-        char pid_line[64] = { 0 };
-        if (fgets(pid_line, sizeof(pid_line), communication_pipe) != NULL) {
-            char *end = NULL;
-            child_pid = strtol(pid_line, &end, 10);
-            if (end == pid_line || child_pid <= 0)
-                child_pid = -1;
-        }
+        int communication_fd = fileno(communication_pipe);
+        if (communication_fd >= 0)
+            (void)shutdown(communication_fd, SHUT_WR);
 
         size_t used = 0;
         while (used + 1 < output_size) {
@@ -115,25 +119,23 @@ int32_t owlid_run_authorized(const char *tool_path,
                 break;
         }
         output[used] = '\0';
-        fclose(communication_pipe);
-    }
 
-    if (child_pid > 0) {
-        int wait_status = 0;
-        if (waitpid((pid_t)child_pid, &wait_status, 0) == (pid_t)child_pid) {
-            if (WIFEXITED(wait_status))
-                *exit_status = (int32_t)WEXITSTATUS(wait_status);
-            else if (WIFSIGNALED(wait_status))
-                *exit_status = (int32_t)(128 + WTERMSIG(wait_status));
+        /* Keep draining a noisy command so the child cannot block on a full
+         * pipe. Diagnostics are intentionally capped at output_size bytes. */
+        char discard[1024];
+        while (fread(discard, 1, sizeof(discard), communication_pipe) > 0) {}
+        fclose(communication_pipe);
+
+        /* authorizedShellCommand appends this marker after the command. It
+         * gives the caller the real command status without guessing a PID or
+         * treating a closed communication pipe as success. */
+        char *marker = strstr(output, kExitStatusMarker);
+        if (marker != NULL) {
+            char *end = NULL;
+            long value = strtol(marker + strlen(kExitStatusMarker), &end, 10);
+            if (end != marker + strlen(kExitStatusMarker) && value >= 0 && value <= 255)
+                *exit_status = (int32_t)value;
         }
-    } else {
-        /*
-         * Newer macOS releases may close this pipe without writing the PID
-         * line used by older SecurityAgent versions. Reaching EOF means the
-         * launched tool has finished. Callers verify the system state or the
-         * installed helper after this transport-only success.
-         */
-        *exit_status = 0;
     }
 
     AuthorizationFree(authorization, kAuthorizationFlagDestroyRights);

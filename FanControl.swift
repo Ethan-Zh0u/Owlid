@@ -155,7 +155,12 @@ func executeSMC(_ args: [String]) -> SMCExecution? {
 private final class PipeResult: @unchecked Sendable {
   var data = Data() // written once, read only after the group completes
 }
-func runBounded(_ executable:String,_ args:[String],timeout:TimeInterval) -> SMCExecution? {
+
+private final class SMCResultBox: @unchecked Sendable {
+  var value: SMCExecution?
+}
+
+private func runBoundedOffMain(_ executable:String,_ args:[String],timeout:TimeInterval) -> SMCExecution? {
   let p=Process(), pipe=Pipe(), result=PipeResult(), group=DispatchGroup()
   p.executableURL=URL(fileURLWithPath:executable)
   p.arguments=args
@@ -170,9 +175,29 @@ func runBounded(_ executable:String,_ args:[String],timeout:TimeInterval) -> SMC
   }
   if group.wait(timeout:.now()+timeout) == .timedOut {
     if p.isRunning { _ = Darwin.kill(p.processIdentifier,SIGKILL) }
+    p.waitUntilExit()
     return SMCExecution(output:"Read or write timed out",status:-1)
   }
   return SMCExecution(output:String(decoding:result.data,as:UTF8.self),status:p.terminationStatus)
+}
+
+func runBounded(_ executable:String,_ args:[String],timeout:TimeInterval) -> SMCExecution? {
+  // Process launch, pipe draining, and timeout handling happen off the main
+  // thread. The short run-loop handoff keeps existing synchronous controller
+  // code deterministic while AppKit remains responsive during a slow helper.
+  guard Thread.isMainThread else {
+    return runBoundedOffMain(executable,args,timeout:timeout)
+  }
+  let box = SMCResultBox()
+  let finished = DispatchSemaphore(value: 0)
+  DispatchQueue.global(qos: .userInitiated).async {
+    box.value = runBoundedOffMain(executable,args,timeout:timeout)
+    finished.signal()
+  }
+  while finished.wait(timeout: .now()) == .timedOut {
+    RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+  }
+  return box.value
 }
 
 @discardableResult
@@ -413,7 +438,6 @@ func ensureInitialConfiguration() {
     "interval": 2.0,
     "hysteresis_rpm": 80,
     "critical_temp": 95.0,
-    "restore_auto_on_exit": true,
   ]
   try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
   if let data = try? JSONSerialization.data(
@@ -531,6 +555,12 @@ class Controller {
   var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
   var touched = Set<Int>()
   var presetName = "-"
+
+  // The timer has a short wake-up cadence so a saved interval can take effect
+  // without restarting the app. Hardware work still runs only at this value.
+  var pollInterval: TimeInterval {
+    min(10, max(0.5, loadConfig().interval))
+  }
 
   var lastFans: [FanInfo] = []
   private var expectedFanCount: Int?
@@ -856,13 +886,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let workspace = NSWorkspace.shared.notificationCenter
     workspace.addObserver(self, selector: #selector(pauseGlass), name: NSWorkspace.screensDidSleepNotification, object: nil)
     workspace.addObserver(self, selector: #selector(wakeGlass), name: NSWorkspace.screensDidWakeNotification, object: nil)
-    var poll=0
-    let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
-      guard self?.controller.updatingFans == false else { return }
-      poll+=1
-      if poll%3==0 && (SettingsWindowManager.shared.window != nil || self?.quick.open == true || self?.backlight.enabled==true || self?.lidValue==true) {self?.updateLidSleepItem()}
-      self?.controller.tick()
-      self?.updateUI()
+    var elapsed = 0.0
+    let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] timer in
+      guard let self, self.controller.updatingFans == false else { return }
+      elapsed += timer.timeInterval
+      guard elapsed + 0.001 >= self.controller.pollInterval else { return }
+      elapsed = 0
+      if SettingsWindowManager.shared.window != nil || self.quick.open == true || self.backlight.enabled == true || self.lidValue == true {self.updateLidSleepItem()}
+      self.controller.tick()
+      self.updateUI()
     }
     timer = t
     RunLoop.main.add(t, forMode: .common)
@@ -1251,16 +1283,24 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   @objc func toggleLogin() {
-    defer {loginItem.state=loginAgentExists() ? .on:.off;updateUI()}
+    guard !busy else { return }
     let path = homeDir.appendingPathComponent("Library/LaunchAgents/\(agentLabel).plist")
-    if loginItem.state == .on {
-      launchctl(["unload", path.path])
-      try? FileManager.default.removeItem(at: path)
-      loginItem.state = .off
-    } else {
-      guard writeLoginAgent(to: path) else { return }
-      launchctl(["load", path.path])
-      loginItem.state = .on
+    let enabling = loginItem.state != .on
+    busy = true
+    loginItem.isEnabled = false
+    updateUI()
+    DispatchQueue.global(qos: .utility).async { [weak self] in
+      guard let self else { return }
+      let result = self.setLoginAgent(enabled: enabling, path: path)
+      DispatchQueue.main.async {
+        self.busy = false
+        self.loginItem.isEnabled = true
+        self.loginItem.state = self.loginAgentExists() ? .on : .off
+        self.updateUI()
+        if !result.success {
+          self.message(result.message.isEmpty ? L(enabling ? "Could not enable launch at login" : "Could not disable launch at login") : result.message)
+        }
+      }
     }
   }
 
@@ -1299,12 +1339,57 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       atPath: homeDir.appendingPathComponent("Library/LaunchAgents/\(agentLabel).plist").path)
   }
 
-  func launchctl(_ args: [String]) {
+  func setLoginAgent(enabled: Bool, path: URL) -> (success: Bool, message: String) {
+    if enabled {
+      guard writeLoginAgent(to: path) else {
+        return (false, L("Could not enable launch at login"))
+      }
+      let result = launchctl(["load", path.path])
+      guard result.success else {
+        try? FileManager.default.removeItem(at: path)
+        return (false, result.message.isEmpty ? L("Could not enable launch at login") : result.message)
+      }
+      guard loginAgentExists() else {
+        return (false, L("Could not enable launch at login"))
+      }
+      return (true, "")
+    }
+
+    guard loginAgentExists() else { return (true, "") }
+    let unload = launchctl(["unload", path.path])
+    guard unload.success else {
+      return (false, unload.message.isEmpty ? L("Could not disable launch at login") : unload.message)
+    }
+    do {
+      try FileManager.default.removeItem(at: path)
+    } catch {
+      return (false, L("Could not disable launch at login"))
+    }
+    guard !loginAgentExists() else {
+      return (false, L("Could not disable launch at login"))
+    }
+    return (true, "")
+  }
+
+  @discardableResult
+  func launchctl(_ args: [String]) -> (success: Bool, message: String) {
     let p = Process()
+    let pipe = Pipe()
     p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
     p.arguments = args
-    try? p.run()
+    p.standardOutput = pipe
+    p.standardError = pipe
+    do {
+      try p.run()
+    } catch {
+      return (false, error.localizedDescription)
+    }
+    let output = pipe.fileHandleForReading.readDataToEndOfFile()
     p.waitUntilExit()
+    return (
+      p.terminationStatus == 0,
+      String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    )
   }
 
   @objc func quitApp() {

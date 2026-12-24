@@ -352,10 +352,10 @@ struct FanControls: View {
         // can switch between horizontal and vertical arrangements when live
         // status text changes its measured width.
         VStack(alignment:.leading,spacing:8) {
-          fanLabel.frame(maxWidth:.infinity,alignment:.leading)
-          modePicker.frame(maxWidth:.infinity)
+          fanLabel.frame(width:CompactView.cardContentWidth,alignment:.leading)
+          modePicker.frame(width:CompactView.cardContentWidth)
         }
-        .frame(maxWidth:.infinity,alignment:.leading)
+        .frame(width:CompactView.cardContentWidth,alignment:.leading)
         .padding(.horizontal,15)
         .padding(.vertical,8)
       } else {
@@ -369,21 +369,24 @@ struct FanControls: View {
       if compact {
         HStack(spacing:8) {
           Text(L("Use the curve with the lid closed")).font(.system(size:13,weight:.medium))
-            .frame(maxWidth:.infinity,alignment:.leading)
+            .frame(width:CompactView.cardContentWidth - 8 - 44,alignment:.leading)
+            .fixedSize(horizontal:false,vertical:true)
           Flip(L("Use the curve when closed and macOS system thermal control when open"),m.onlyClosed){_ in m.app.toggleClosed()}
-        }.frame(height:38).padding(.horizontal,15)
+            .frame(width:44)
+        }.frame(width:CompactView.cardContentWidth,height:38,alignment:.leading).padding(.horizontal,15)
         VStack(alignment:.leading,spacing:2) {
           Text(L("Open lid: ") + behavior.open)
           Text(L("Closed lid: ") + behavior.closed)
           if m.onlyClosed { Text(L("macOS system thermal control does not use the Owlid curve")) }
         }.font(.caption).foregroundStyle(Color.softInk)
-          .frame(maxWidth:.infinity,alignment:.leading)
+          .frame(width:CompactView.cardContentWidth,alignment:.leading)
+          .fixedSize(horizontal:false,vertical:true)
           .padding(.horizontal,15).padding(.bottom,6)
       }
       if !m.stateText.isEmpty {
         Text(m.stateText).font(compact ? .caption:.body).foregroundStyle(Color.softInk)
           .fixedSize(horizontal:false,vertical:true)
-          .frame(maxWidth:.infinity,alignment:.leading)
+          .frame(width:compact ? CompactView.cardContentWidth : nil,alignment:.leading)
           .padding(.horizontal,compact ? 15:0).padding(.bottom,compact ? 10:0)
       }
     } else if fanControlAvailable {
@@ -404,7 +407,7 @@ struct FanControls: View {
         }
       }
       .controlSize(compact ? .regular:.large)
-      .frame(maxWidth:.infinity,alignment:.leading)
+      .frame(width:compact ? CompactView.cardContentWidth : nil,alignment:.leading)
       .padding(compact ? 14:12)
       .background(Color.warm.opacity(compact ? 0:0.08),in:RoundedRectangle(cornerRadius:12))
     }
@@ -423,7 +426,7 @@ struct FanControls: View {
     .pickerStyle(.segmented).labelsHidden()
     .controlSize(compact ? .regular:.large)
     .tint(Color.ink(0x1c1c1e,0x89745b))
-    .accessibilityLabel(L("Fan control"))
+      .accessibilityLabel(L("Fan control"))
   }
   private func curveBehavior(_ behavior:(open:String,closed:String))->some View {
     VStack(alignment:.trailing,spacing:2) {
