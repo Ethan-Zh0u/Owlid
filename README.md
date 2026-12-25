@@ -20,7 +20,7 @@
 
 ![Owlid closed-lid control](assets/marketing/hero.png)
 
-Owlid keeps an Apple silicon MacBook useful with the lid closed. On supported MacBook Pro models, it can also apply one temperature curve to both fans. Open the lid to use macOS thermal control again.
+Owlid keeps an Apple silicon MacBook useful with the lid closed. On supported MacBook Pro models, it can apply one temperature curve to both fans with the lid open or closed. Choose **System automatic** to return control to macOS.
 
 ## Features
 
@@ -55,6 +55,8 @@ Download the latest [DMG release](https://github.com/Ethan-Zh0u/Owlid/releases),
 
 The app is ad hoc signed and unnotarized, so macOS may ask you to approve it on first launch. Fan control may request one-time administrator approval to install its restricted helper.
 
+**General → Launch at login** registers Owlid directly with macOS. Open the updated app from Applications to migrate an enabled login item that previously appeared as `open`.
+
 ### Build from source
 
 Owlid is a native Swift and AppKit application. Building from source requires Xcode Command Line Tools, macOS 13 or later, and an Apple silicon Mac.
@@ -68,16 +70,18 @@ The build creates the application in `dist/Owlid.app`.
 
 ## Lid behavior
 
-With **Use the curve with the lid closed** enabled, the behavior is:
+When **Custom control** is enabled, Owlid applies the selected fan control in both lid states:
 
 | State | Fan control |
 | --- | --- |
-| Lid open | macOS system thermal control. Owlid keeps the saved curve ready but does not apply it. |
-| Lid closed | Owlid applies the selected curve and calculates one target speed from the selected sensor source. |
+| Lid open | Owlid applies the selected curve or fixed speed. |
+| Lid closed | Owlid applies the selected curve or fixed speed. |
 
-Turn the option off when macOS should control the fans in both states. Closed-lid wake and fan control are separate settings.
+Choose **System automatic** when macOS should control the fans. Closed-lid wake and fan control are separate settings.
 
 The same target is sent to both fans, then limited independently by each fan's hardware range. Their reported RPM can therefore differ.
+
+Owlid follows the selected curve until the highest reported CPU or GPU temperature reaches 100°C. At that point, it requests each fan's maximum speed as a last-resort software response. macOS and the Mac firmware remain the primary thermal safeguards.
 
 ## Fan control
 
@@ -99,7 +103,7 @@ Closed-lid wake uses `pmset -a disablesleep` and remains active after Owlid exit
 
 - Run one fan utility at a time.
 - Watch temperature and RPM readings the first time you enable custom control.
-- A CPU or GPU group maximum of 95°C raises an Owlid-controlled target to the relevant fan limit.
+- Owlid follows the selected curve until a CPU or GPU group maximum reaches 100°C. It then requests each fan's maximum speed as a last-resort software response.
 - Undocumented SMC keys vary by Mac model, and hardware or firmware can reject a request.
 - Owlid never reads or stores an administrator password. The native macOS authorization flow can use Touch ID and keeps the password fallback provided by macOS.
 

@@ -74,11 +74,9 @@
 "System automatic" = "系统自动";
 "Custom" = "自定义";
 "Custom control" = "自定义调速";
-"Use the curve with the lid closed" = "合盖时使用曲线";
-"Use the curve when closed and macOS system thermal control when open" = "合盖时使用曲线，开盖时使用 macOS 系统温控";
 "Open lid: " = "开盖：";
 "Closed lid: " = "合盖：";
-"macOS system thermal control does not use the Owlid curve" = "macOS 系统温控不会使用 Owlid 曲线";
+"Open and closed lid: " = "开盖和合盖：";
 "Retry now" = "立即重试";
 "Restore system automatic" = "恢复系统自动";
 "Restore and enable custom control" = "恢复并启用自定义调速";
@@ -89,9 +87,9 @@
 "Target speed · RPM" = "目标转速 · RPM";
 "CPU maximum" = "CPU 最高温";
 "Preview only" = "仅预览";
-"Thermal protection · Full speed" = "温度保护 · 全速";
+"Emergency thermal protection · Full speed" = "紧急温度保护 · 全速";
 "Target" = "目标";
-"Thermal protection is active. Each fan has been requested to run at its maximum speed." = "温度保护已启动。两侧风扇都已请求运行在最高转速。";
+"Emergency thermal protection is active. Each fan has been requested to run at its maximum speed." = "紧急温度保护已启动。两侧风扇都已请求运行在最高转速。";
 "Fixed speed does not rise with temperature. Existing nodes are kept when you switch back to a temperature curve." = "固定转速不会随温度升高。切回温度曲线时会保留已有节点。";
 "Actual" = "实际";
 "Left" = "左侧";
@@ -139,7 +137,6 @@
 "Full speed curve control" = "全速曲线调速";
 "macOS system thermal control" = "macOS 系统温控";
 "Enable custom control to use " = "启用自定义调速以使用";
-"System control while open, preset control after closing" = "开盖时系统控制，合盖后使用预设控制";
 "Another fan-control app was detected" = "检测到其他风扇控制应用";
 "Restore automatic control in the other app and quit it. Owlid will check again automatically." = "请在其他应用中恢复自动控制并退出该应用。Owlid 会自动再次检查。";
 "Returning fan control to macOS" = "正在将风扇控制交还 macOS";
@@ -223,7 +220,6 @@
 "Could not disable launch at login" = "无法关闭登录时启动";
 "Closed-lid brightness 0 (waiting for wake)" = "合盖亮度为 0（等待唤醒）";
 "Another fan app is running · Monitoring only" = "其他风扇应用正在运行 · 仅监测";
-"Waiting for lid to close" = "等待合盖";
 "Controlling fans" = "正在控制风扇";
 "Monitoring only" = "仅监测";
 " remain in manual mode" = "仍处于手动模式";
@@ -275,7 +271,6 @@
 "Temperature sensors" = "温度传感器";
 "The active preset changed. Close and reopen the window." = "当前预设已发生变化，请关闭并重新打开窗口。";
 "The preset changed. Nothing was duplicated." = "预设已发生变化，未复制任何内容。";
-"Use the curve when closed (system automatic when open)" = "合盖时使用曲线（开盖时系统自动）";
 "The system did not allow display idle sleep to be blocked" = "系统不允许阻止屏幕闲置睡眠";
 "Waiting for the internal display to reconnect" = "等待内置屏幕重新连接";
 "Brightness was not restored. Use the keyboard brightness keys." = "亮度未恢复，请使用键盘亮度按键。";

@@ -22,6 +22,27 @@ var registers = ["F0Md": 0, "F1Md": 0, "F0Tg": 2000, "F1Tg": 2000, "FNum": 2]
 var temp = 65
 var writes = 0
 
+func checkLoginItem() {
+  precondition(AppDelegate.needsLoginRegistration(.notFound))
+  precondition(AppDelegate.needsLoginRegistration(.notRegistered))
+  precondition(!AppDelegate.needsLoginRegistration(.enabled))
+  precondition(!AppDelegate.needsLoginRegistration(.requiresApproval))
+  let event = NSAppleEventDescriptor(eventClass: kCoreEventClass, eventID: kAEOpenApplication,
+    targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+  precondition(!AppDelegate.isBackgroundLaunch([], event) && !AppDelegate.isBackgroundLaunch([], nil))
+  event.setParam(NSAppleEventDescriptor(enumCode: keyAELaunchedAsLogInItem), forKeyword: keyAEPropData)
+  precondition(AppDelegate.isBackgroundLaunch([], event))
+  for flag in ["--background", "--silent"] { precondition(AppDelegate.isBackgroundLaunch([flag], nil)) }
+  let path = "/Applications/Owlid.app"
+  let plist: [String: Any] = ["Label": "local.ethan.LidControl.login", "RunAtLoad": true,
+    "ProgramArguments": ["/usr/bin/open", "-g", path, "--args", "--background"]]
+  let data = try! PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+  precondition(AppDelegate.matchesLegacyLogin(data, bundlePath: path))
+  precondition(!AppDelegate.matchesLegacyLogin(data, bundlePath: "/Applications/Other.app"))
+  precondition(!AppDelegate.matchesLegacyLogin(Data(), bundlePath: path))
+  print("PASS manual and login launch events / legacy agent identity")
+}
+
 func checkHardwareProfile() {
   let json = Data(#"{"SPHardwareDataType":[{"machine_name":"MacBook Pro","machine_model":"MacBookPro18,3"}]}"#.utf8)
   let parsed = HardwareProfile.fromSystemProfilerData(json)
@@ -154,14 +175,11 @@ func checkGlass() {
 }
 
 func checkFanControlBehaviorText() {
-  let active = fanControlBehavior(enabled:true, onlyClosed:true, preset:"balanced")
-  precondition(active.open == "macOS system thermal control")
-  precondition(active.closed == "Balanced (Recommended) curve control")
-  let both = fanControlBehavior(enabled:true, onlyClosed:false, preset:"balanced")
-  precondition(both.open == both.closed && both.open.contains("Balanced (Recommended)"))
-  let inactive = fanControlBehavior(enabled:false, onlyClosed:true, preset:"balanced")
+  let active = fanControlBehavior(enabled:true, preset:"balanced")
+  precondition(active.open == active.closed && active.open == "Balanced (Recommended) curve control")
+  let inactive = fanControlBehavior(enabled:false, preset:"balanced")
   precondition(inactive.open == "macOS system thermal control" && inactive.closed.contains("Enable custom control to use "))
-  print("PASS clear open-lid / closed-lid fan behavior text")
+  print("PASS clear open-and-closed fan behavior text")
 }
 func checkMuse() {
   for small in [false, true] {
@@ -223,9 +241,19 @@ func runChecks(_ app: AppDelegate) {
   precondition(ProcessInfo.processInfo.systemUptime-startTimeout < 2)
   precondition(runBounded("/usr/bin/printf",["%080000d","1"],timeout:2)?.output.count==80000)
   print("PASS process timeout and pipe drain")
+  checkLoginItem()
   checkHardwareProfile()
   checkGlass()
   checkFanControlBehaviorText()
+  let legacyConfig:[String:Any]=[
+    "active_preset":"balanced", "sensor":"cpu", "interval":2.0,
+    "hysteresis_rpm":80.0, "critical_temp":95.0
+  ]
+  try! JSONSerialization.data(withJSONObject:legacyConfig,options:.prettyPrinted).write(to:configFile,options:.atomic)
+  ensureInitialConfiguration()
+  let migrated=try! JSONSerialization.jsonObject(with:Data(contentsOf:configFile)) as! [String:Any]
+  precondition(migrated["critical_temp"] == nil && migrated["active_preset"] as? String == "balanced")
+  print("PASS migration removes the old early thermal override")
   let c = app.controller
   checkMuse()
   precondition(Bundle.main.url(forResource:"AppIcon",withExtension:"icns") != nil)
@@ -446,11 +474,8 @@ func runChecks(_ app: AppDelegate) {
   savePresets(defaultPresets())
   simulate = true
   modeKeyCache.removeAll()
-  c.onlyClosed = true
   c.start()
-  precondition(c.waiting && writes == 0)
-  simulatedLid = true
-  c.tick()
+  precondition(c.enabled && c.touched == [0,1] && writes > 0)
   precondition(registers["F0Tg"] == 3500 && registers["F1Tg"] == 3500)
   let beforeRestore=try! Data(contentsOf:presetsFile)
   app.quick.show(app,nearButton:false)
@@ -584,7 +609,10 @@ func runChecks(_ app: AppDelegate) {
   precondition(savePresets(presets))
   c.start()
   precondition(c.enabled && c.touched==[0,1] && registers["F0Tg"]==2200 && registers["F1Tg"]==2200)
-  gpuTemp=95
+  gpuTemp=99
+  c.tick()
+  precondition(!c.heatProtection && registers["F0Tg"]==2200 && registers["F1Tg"]==2200)
+  gpuTemp=100
   c.tick()
   precondition(c.heatProtection && registers["F0Tg"]==5700 && registers["F1Tg"]==6200)
   gpuTemp=50
@@ -592,6 +620,24 @@ func runChecks(_ app: AppDelegate) {
   precondition(!c.heatProtection && registers["F0Tg"]==2200)
   app.restoreSystemFans()
   precondition(savePresets(defaultPresets()))
+  var safetyCurve=defaultPresets()
+  safetyCurve["balanced"]?.curve=[[45,2200],[60,3000],[70,4000],[80,5000],[110,5500]]
+  precondition(savePresets(safetyCurve))
+  c.start()
+  temp=99
+  c.tick()
+  precondition(!c.heatProtection && registers["F0Tg"]==5317 && registers["F1Tg"]==5317)
+  temp=100
+  c.tick()
+  precondition(c.heatProtection && registers["F0Tg"]==5700 && registers["F1Tg"]==6200)
+  temp=99
+  c.tick()
+  precondition(!c.heatProtection && registers["F0Tg"]==5317 && registers["F1Tg"]==5317)
+  app.restoreSystemFans()
+  precondition(savePresets(defaultPresets()))
+  print("PASS curve priority at 99°C / emergency full speed at 100°C / recovery")
+  temp=65
+  gpuTemp=50
   c.start()
   model.reload(c);model.update(c)
   let liveDraft=model.draft!
@@ -658,7 +704,7 @@ func runChecks(_ app: AppDelegate) {
     precondition(!c.enabled && !c.verifiedAuto && writes==safeWrites)
   }
   registers["F0Md"]=0
-  c.onlyClosed=false
+  simulatedLid=nil
   c.start()
   precondition(c.touched==[0,1])
   c.restoreAll()
@@ -667,28 +713,18 @@ func runChecks(_ app: AppDelegate) {
   precondition(c.touched==[0,1])
   c.stop()
   precondition(c.verifiedAuto)
-  c.onlyClosed=true
-  simulatedLid=nil
-  c.start()
-  precondition(c.enabled && c.waiting && !c.hasPendingRelease && c.statusIssue != nil)
-  simulatedLid=true
-  c.tick()
-  precondition(c.touched==[0,1] && c.statusIssue==nil)
-  rejectRelease=true
   simulatedLid=false
-  c.tick()
-  precondition(!c.enabled && c.hasPendingRelease && !c.waiting)
-  rejectRelease=false
-  c.tick()
-  precondition(c.verifiedAuto)
   c.start()
+  precondition(c.enabled && c.touched==[0,1] && c.statusIssue==nil)
+  c.stop()
+  precondition(c.verifiedAuto)
   registers["F0Md"]=1
   let beforeForeign=writes
-  c.tick()
+  c.start()
   precondition(!c.enabled && c.unownedManual.count==1 && writes==beforeForeign)
   registers["F0Md"]=0
   simulatedLid=true
-  print("PASS unknown lid / failed release on open / foreign manual while waiting")
+  print("PASS open-and-closed control / foreign manual recovery")
   print("PASS missing or unknown mode blocked / suspend and reacquire")
   c.start()
   print("PASS system auto / saved curves / release retry / foreign ownership")
@@ -697,7 +733,7 @@ func runChecks(_ app: AppDelegate) {
   precondition(registers["F0Tg"] == 5700 && registers["F1Tg"] == 6200)
   simulatedLid = false
   c.tick()
-  precondition(registers["F0Md"] == 0 && registers["F1Md"] == 0)
+  precondition(registers["F0Md"] == 1 && registers["F1Md"] == 1)
   simulatedLid = true
   temp = 70
   c.tick()
@@ -713,11 +749,10 @@ func runChecks(_ app: AppDelegate) {
   mockConflict = true
   c.tick()
   precondition(!c.enabled && registers["F1Md"] == 0)
-  print("PASS simulated lid / max / sensor loss / rejected write / conflict")
+  print("PASS open-and-closed control / max / sensor loss / rejected write / conflict")
   // Exercise the live Charts layout in the test app, with all writes mocked.
   mockConflict=false
   temp=104
-  c.onlyClosed=false
   c.start()
   model.reload(c)
   model.update(c)
@@ -762,6 +797,16 @@ func runChecks(_ app: AppDelegate) {
   precondition(model.flush())
   snapshot("fixed",width:753)
   c.stop()
+  temp=65
+  c.tick()
+  model.page = .display
+  c.bar = BarChoice()
+  c.bar.sensor = "mean"
+  model.update(c)
+  snapshot("display-en",width:753)
+  model.setLanguage(.chinese)
+  window.appearance=NSAppearance(named:.darkAqua)
+  snapshot("display-zh",width:1000)
   print("PASS integrated curve rendering",configDir.path)
   exit(0)
 }

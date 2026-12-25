@@ -10,6 +10,7 @@
 import Cocoa
 import Foundation
 import IOKit
+import ServiceManagement
 
 // MARK: - Paths
 
@@ -117,12 +118,16 @@ struct FanPlan {
   }
 }
 
+// Apple does not publish a universal per-model internal cutoff. macOS and the
+// firmware remain the primary thermal safeguards. Owlid uses this threshold
+// only as a last-resort fan request after the user curve has been honored.
+let emergencyThermalTemperature = 100.0
+
 struct RunningConfig {
   var activePreset: String = "balanced"
   var sensor: String = "cpu"
   var interval: Double = 2.0
   var hysteresis: Double = 80
-  var criticalTemp: Double = 95.0
 }
 
 struct FanInfo {
@@ -425,23 +430,32 @@ func loadConfig() -> RunningConfig {
   if let v = obj["sensor"] as? String { cfg.sensor = v }
   if let v = obj["interval"] as? Double { cfg.interval = v }
   if let v = obj["hysteresis_rpm"] as? Double { cfg.hysteresis = v }
-  if let v = obj["critical_temp"] as? Double { cfg.criticalTemp = v }
   return cfg
 }
 
 /// Initialize the default configuration on first launch while preserving existing user settings and custom presets.
 func ensureInitialConfiguration() {
   _ = loadPresets()  // Write built-in presets only when the file is missing
-  guard !FileManager.default.fileExists(atPath: configFile.path) else { return }
+  try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
+  if FileManager.default.fileExists(atPath: configFile.path) {
+    // The old 95°C setting was an overly early override. Remove it so an old
+    // configuration cannot make the emergency threshold look user-adjustable.
+    if let data = try? Data(contentsOf: configFile),
+      var obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+      obj.removeValue(forKey: "critical_temp") != nil,
+      let migrated = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys])
+    {
+      try? migrated.write(to: configFile, options: .atomic)
+    }
+    return
+  }
   let sensor = "cpu"
   let config: [String: Any] = [
     "active_preset": "balanced",
     "sensor": sensor,
     "interval": 2.0,
     "hysteresis_rpm": 80,
-    "critical_temp": 95.0,
   ]
-  try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
   if let data = try? JSONSerialization.data(
     withJSONObject: config, options: [.prettyPrinted, .sortedKeys])
   {
@@ -478,16 +492,7 @@ class Controller {
   var statusIssue: String? { problem ?? (verifiedAuto ? nil : recoveryIssue) }
   var conflict = false
   var ownsTestMode = false
-  var waiting = false
   var heatProtection = false
-  #if CHECKS
-  var onlyClosed = false
-  #else
-  // New installs default to the safer split behavior. A saved false value is
-  // preserved for users who explicitly want Owlid to control both lid states.
-  var onlyClosed = UserDefaults.standard.object(forKey: "onlyClosed") == nil
-    ? true : UserDefaults.standard.bool(forKey: "onlyClosed")
-  #endif
   var onSample: (() -> Void)?
   var activity: NSObjectProtocol?
   var sensorKeys: [String] = []
@@ -538,7 +543,6 @@ class Controller {
   }
   func stop(_ why: String? = nil) {
     enabled = false
-    waiting = false
     problem = why
     recoveryIssue = nil
     let wasControlling = hasPendingRelease
@@ -716,23 +720,6 @@ class Controller {
       stop()
       return
     }
-    let lid = onlyClosed ? lidState() : true
-    waiting = lid != true
-    if waiting {
-      let hadControl = hasPendingRelease
-      restoreAll()
-      if hasPendingRelease {
-        stop(L("Could not confirm automatic control after opening. Fan control is paused."))
-        return
-      }
-      if hadControl { sample() }
-      if !unownedManual.isEmpty || !completeFanModes {
-        stop()
-        return
-      }
-      problem = lid == nil ? L("Could not read the lid state. macOS is controlling the fans for now.") : nil
-      return
-    }
     problem = nil
     guard let p = preset else {
       stop(L("Could not read the active preset. Fan control is paused. Check the preset file or restore the built-in presets."))
@@ -767,7 +754,7 @@ class Controller {
       stop(L("The curve or temperature reading is unavailable. Check the preset and control source."))
       return
     }
-    heatProtection = max(cpu, thermal.read("gpu") ?? 0) >= min(95, cfg.criticalTemp)
+    heatProtection = max(cpu, thermal.read("gpu") ?? 0) >= emergencyThermalTemperature
     func target(_ f:FanInfo)->Double {
       (heatProtection ? f.max : min(f.max,max(f.min,requested))).rounded()
     }
@@ -828,17 +815,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var statusItem: NSStatusItem!
   let controller = Controller()
   var timer: Timer?
-  let agentLabel = "local.ethan.LidControl.login"
+  private(set) var launchAtLogin = false
   let displayItem = NSMenuItem(title: L("Menu bar"), action: nil, keyEquivalent: "")
   let modeInfo = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-  let closedItem = NSMenuItem(
-    title: L("Use the curve when closed (system automatic when open)"), action: #selector(toggleClosed), keyEquivalent: "")
-  @objc func toggleClosed() {
-    controller.onlyClosed.toggle()
-    UserDefaults.standard.set(controller.onlyClosed, forKey: "onlyClosed")
-    controller.tick()
-    updateUI()
-  }
   func message(_ text: String) {
     let a = NSAlert()
     a.messageText = text
@@ -853,7 +832,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   let presetMenu = NSMenu()
   let toggleItem = NSMenuItem(
     title: L("Enable current preset control"), action: #selector(toggleControl), keyEquivalent: "t")
-  let loginItem = NSMenuItem(title: L("Launch at login"), action: #selector(toggleLogin), keyEquivalent: "")
   let installHelperItem = NSMenuItem(
     title: L("Install fan helper…"),
     action: #selector(installSMCFromMenu),
@@ -871,6 +849,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    #if !CHECKS
+    // Capture the launch event before hardware discovery pumps the run loop.
+    let background = Self.isBackgroundLaunch(CommandLine.arguments, NSAppleEventManager.shared().currentAppleEvent)
+    #endif
     NotificationCenter.default.addObserver(self, selector: #selector(languageDidChange), name: LanguageCenter.changed, object: nil)
     installMainMenu()
     try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
@@ -891,7 +873,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     statusItem.autosaveName = "LidControl.Readings"
     statusItem.button?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-    loginItem.state=loginAgentExists() ? .on:.off
+    #if !CHECKS && !PREVIEW
+    migrateLoginItem()
+    launchAtLogin = loginEnabled()
+    #endif
     buildDisplayMenu()
     statusItem.button?.target=self
     statusItem.button?.action=#selector(openQuick)
@@ -930,8 +915,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     #if CHECKS
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { runChecks(self) }
     #else
-      handleDebugFlags()
-      DispatchQueue.main.async { self.offerSystemSetupIfNeeded() }
+      handleDebugFlags(background: background)
+      if !background { DispatchQueue.main.async { self.offerSystemSetupIfNeeded() } }
     #endif
   }
   @objc func languageDidChange() {
@@ -957,8 +942,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   // MARK: Debug entry point
 
-  func handleDebugFlags() {
-    if !CommandLine.arguments.contains("--background") && !CommandLine.arguments.contains("--silent") {
+  static func isBackgroundLaunch(_ args: [String], _ event: NSAppleEventDescriptor?) -> Bool {
+    if args.contains("--background") || args.contains("--silent") { return true }
+    guard let event, event.eventID == kAEOpenApplication else { return false }
+    return event.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+      || event.paramDescriptor(forKeyword: keyAELaunchedAsLogInItem)?.booleanValue == true
+  }
+
+  func handleDebugFlags(background: Bool) {
+    if !background {
       openSettings()
     #if PREVIEW
     if CommandLine.arguments.contains("--menu") {
@@ -1093,16 +1085,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let target = c.lastTarget[f.id] { item.title += "  →  \(Int(target))" }
       }
     }
-    let behavior = fanControlBehavior(enabled:c.enabled, onlyClosed:c.onlyClosed, preset:c.presetName)
+    let behavior = fanControlBehavior(enabled:c.enabled, preset:c.presetName)
     let state = c.statusIssue
-      ?? (c.conflict ? L("Another fan app is running · Monitoring only") : (c.enabled ? (c.waiting ? L("Waiting for lid to close") : L("Controlling fans")) :
+      ?? (c.conflict ? L("Another fan app is running · Monitoring only") : (c.enabled ? L("Controlling fans") :
           (c.unownedManual.isEmpty ? L("Monitoring only") : c.manualNames + L(" remain in manual mode"))))
     modeInfo.title = state + " · " + L("Open lid: ") + behavior.open + " · " + L("Closed lid: ") + behavior.closed
     button?.toolTip =
       ([modeInfo, tempItem, fan0Item, fan1Item].filter { !$0.isHidden }.map(\.title)).joined(
         separator: "\n")
     toggleItem.title = c.enabled ? L("Stop fan control and restore system control") : L("Enable current preset control")
-    closedItem.state = c.onlyClosed ? .on : .off
     installHelperItem.isHidden = writableSMCPath != nil
   }
   func menuWillOpen(_ menu: NSMenu) {
@@ -1239,8 +1230,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   private func offerSystemSetupIfNeeded() {
     guard fanControlAvailable, writableSMCPath == nil,
-      !CommandLine.arguments.contains("--background"),
-      !CommandLine.arguments.contains("--silent"),
       !UserDefaults.standard.bool(forKey: "systemSetupPromptShown")
     else { return }
     UserDefaults.standard.set(true, forKey: "systemSetupPromptShown")
@@ -1304,114 +1293,77 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     return false
   }
 
-  @objc func toggleLogin() {
+  // Only migrate the exact agent written by this copy of Owlid.
+  static let legacyLabel = "local.ethan.LidControl.login"
+  static func matchesLegacyLogin(_ data: Data, bundlePath: String) -> Bool {
+    guard let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return false }
+    return plist.count == 3 && plist["Label"] as? String == legacyLabel && plist["RunAtLoad"] as? Bool == true
+      && plist["ProgramArguments"] as? [String] == ["/usr/bin/open", "-g", bundlePath, "--args", "--background"]
+  }
+
+  private var legacyLogin: URL? {
+    let url = homeDir.appendingPathComponent("Library/LaunchAgents/\(Self.legacyLabel).plist")
+    guard let data = try? Data(contentsOf: url), Self.matchesLegacyLogin(data, bundlePath: Bundle.main.bundlePath) else { return nil }
+    return url
+  }
+
+  private func loginEnabled() -> Bool {
+    if SMAppService.mainApp.status == .enabled { return true }
+    guard let url = legacyLogin else { return false }
+    return SMAppService.statusForLegacyPlist(at: url) == .enabled
+  }
+
+  private func removeLegacyLogin(_ url: URL) throws {
+    let job = "gui/\(getuid())/\(Self.legacyLabel)"
+    // launchctl print returns 113 if the job has already been unloaded.
+    guard runBounded("/bin/launchctl", ["bootout", job], timeout: 3)?.status == 0
+        || runBounded("/bin/launchctl", ["print", job], timeout: 2)?.status == 113,
+      legacyLogin == url else { throw CocoaError(.fileWriteUnknown) }
+    try FileManager.default.removeItem(at: url)
+  }
+
+  // Some macOS versions report .notFound before the first main-app registration.
+  static func needsLoginRegistration(_ status: SMAppService.Status) -> Bool {
+    status == .notRegistered || status == .notFound
+  }
+
+  private func migrateLoginItem() {
+    guard let url = legacyLogin, SMAppService.statusForLegacyPlist(at: url) == .enabled else { return }
+    let service = SMAppService.mainApp
+    do {
+      if Self.needsLoginRegistration(service.status) { try service.register() }
+      guard service.status == .enabled else { return }
+      try removeLegacyLogin(url)
+    } catch { NSLog("Owlid login migration: %@", error.localizedDescription) }
+  }
+
+  func applicationDidBecomeActive(_ notification: Notification) {
+    #if !CHECKS && !PREVIEW
+    guard statusItem != nil else { return }
+    launchAtLogin = loginEnabled()
+    SettingsWindowManager.shared.editing?.login = launchAtLogin
+    #endif
+  }
+
+  func toggleLogin() {
+    #if !CHECKS && !PREVIEW
     guard !busy else { return }
-    let path = homeDir.appendingPathComponent("Library/LaunchAgents/\(agentLabel).plist")
-    let enabling = loginItem.state != .on
-    busy = true
-    loginItem.isEnabled = false
-    updateUI()
-    DispatchQueue.global(qos: .utility).async { [weak self] in
-      guard let self else { return }
-      let result = self.setLoginAgent(enabled: enabling, path: path)
-      DispatchQueue.main.async {
-        self.busy = false
-        self.loginItem.isEnabled = true
-        self.loginItem.state = self.loginAgentExists() ? .on : .off
-        self.updateUI()
-        if !result.success {
-          self.message(result.message.isEmpty ? L(enabling ? "Could not enable launch at login" : "Could not disable launch at login") : result.message)
-        }
-      }
-    }
-  }
-
-  func preferredAppBundlePath() -> String {
-    return Bundle.main.bundlePath
-  }
-
-  @discardableResult
-  func writeLoginAgent(to path: URL) -> Bool {
-    let plist: [String: Any] = [
-      "Label": agentLabel,
-      "ProgramArguments": ["/usr/bin/open", "-g", preferredAppBundlePath(), "--args", "--background"],
-      "RunAtLoad": true,
-    ]
-    guard
-      let data = try? PropertyListSerialization.data(
-        fromPropertyList: plist,
-        format: .xml,
-        options: 0
-      )
-    else { return false }
+    let service = SMAppService.mainApp
+    let enabling = !launchAtLogin
+    defer { launchAtLogin = loginEnabled(); updateUI() }
     do {
-      try FileManager.default.createDirectory(
-        at: path.deletingLastPathComponent(),
-        withIntermediateDirectories: true
-      )
-      try data.write(to: path, options: .atomic)
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  func loginAgentExists() -> Bool {
-    FileManager.default.fileExists(
-      atPath: homeDir.appendingPathComponent("Library/LaunchAgents/\(agentLabel).plist").path)
-  }
-
-  func setLoginAgent(enabled: Bool, path: URL) -> (success: Bool, message: String) {
-    if enabled {
-      guard writeLoginAgent(to: path) else {
-        return (false, L("Could not enable launch at login"))
+      if enabling {
+        if Self.needsLoginRegistration(service.status) { try service.register() }
+        if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems(); return }
+        guard service.status == .enabled else { message(L("Could not enable launch at login")); return }
+      } else if service.status == .enabled {
+        try service.unregister()
       }
-      let result = launchctl(["load", path.path])
-      guard result.success else {
-        try? FileManager.default.removeItem(at: path)
-        return (false, result.message.isEmpty ? L("Could not enable launch at login") : result.message)
-      }
-      guard loginAgentExists() else {
-        return (false, L("Could not enable launch at login"))
-      }
-      return (true, "")
-    }
-
-    guard loginAgentExists() else { return (true, "") }
-    let unload = launchctl(["unload", path.path])
-    guard unload.success else {
-      return (false, unload.message.isEmpty ? L("Could not disable launch at login") : unload.message)
-    }
-    do {
-      try FileManager.default.removeItem(at: path)
+      if let url = legacyLogin { try removeLegacyLogin(url) }
     } catch {
-      return (false, L("Could not disable launch at login"))
+      message(L(enabling ? "Could not enable launch at login" : "Could not disable launch at login") + "\n" + error.localizedDescription)
     }
-    guard !loginAgentExists() else {
-      return (false, L("Could not disable launch at login"))
-    }
-    return (true, "")
-  }
-
-  @discardableResult
-  func launchctl(_ args: [String]) -> (success: Bool, message: String) {
-    let p = Process()
-    let pipe = Pipe()
-    p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-    p.arguments = args
-    p.standardOutput = pipe
-    p.standardError = pipe
-    do {
-      try p.run()
-    } catch {
-      return (false, error.localizedDescription)
-    }
-    let output = pipe.fileHandleForReading.readDataToEndOfFile()
-    p.waitUntilExit()
-    return (
-      p.terminationStatus == 0,
-      String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-    )
+    #endif
   }
 
   @objc func quitApp() {
@@ -1463,7 +1415,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lidValue=flag
     backlight.schedule(self)
     lidHeading.title=busy ? L("Waiting for authorization…") : (flag == nil ? L("Could not read the sleep state") : L("Lid behavior  ·  Battery and power"))
-    closedItem.title=L("Use the curve when closed (system automatic when open)")
     sleepAllowedItem.title=L("Sleep allowed with lid closed")
     lidSleepItem.title=L("Keep awake with lid closed")
     for item in [lidSleepItem,sleepAllowedItem]{item.action=busy ? nil:#selector(chooseLid(_:))}

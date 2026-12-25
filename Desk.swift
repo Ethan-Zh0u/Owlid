@@ -266,7 +266,7 @@ struct DisplayPage:View{
            ForEach(BarDisplay.options(fanAvailable:fanControlAvailable),id:\.self){display in
              Text(display.label()).tag(display)
            }
-         }.labelsHidden().frame(width:205)
+         }.labelsHidden().frame(width:205,alignment:.trailing)
        }
        if currentDisplay != .owlid {
          Line()
@@ -287,7 +287,7 @@ struct DisplayPage:View{
                ForEach(m.readings,id:\.id){f in Text(fanLabel(f.id,m.readings.count)).tag(String(f.id))}
                if m.readings.count>1 {Text(L("Show both fans")).tag("both")}
                Text(L("Highest current speed")).tag("fast")
-             }.labelsHidden().frame(width:183)
+             }.labelsHidden().frame(width:183,alignment:.trailing)
            }
          }
        }
@@ -302,7 +302,7 @@ struct DisplayPage:View{
          Row("thermometer",L("Temperature unit")){
            Picker(L("Temperature unit"),selection:Binding(get:{m.scale},set:{unit in m.change{$0.scale=unit}})){
              ForEach(Scale.allCases,id:\.self){s in Text(s.label).tag(s)}
-           }.pickerStyle(.segmented).frame(width:193).labelsHidden()
+           }.pickerStyle(.segmented).frame(width:193,alignment:.trailing).labelsHidden()
          }
          if fanControlAvailable {
            Line()
@@ -371,7 +371,7 @@ struct FanControls: View {
 
   var body: some View {
     if fanControlAvailable && m.fanMode.showsPicker {
-      let behavior = fanControlBehavior(enabled:m.enabled, onlyClosed:m.onlyClosed, preset:m.name)
+      let behavior = fanControlBehavior(enabled:m.enabled, preset:m.name)
       if compact {
         // Keep the compact card on one stable vertical layout. ViewThatFits
         // can switch between horizontal and vertical arrangements when live
@@ -392,21 +392,12 @@ struct FanControls: View {
         .frame(maxWidth:.infinity,alignment:.leading)
       }
       if compact {
-        HStack(spacing:8) {
-          Text(L("Use the curve with the lid closed")).font(.system(size:13,weight:.medium))
-            .frame(width:CompactView.cardContentWidth - 8 - 44,alignment:.leading)
-            .fixedSize(horizontal:false,vertical:true)
-          Flip(L("Use the curve when closed and macOS system thermal control when open"),m.onlyClosed){_ in m.app.toggleClosed()}
-            .frame(width:44)
-        }.frame(width:CompactView.cardContentWidth,height:38,alignment:.leading).padding(.horizontal,15)
         VStack(alignment:.leading,spacing:2) {
-          Text(L("Open lid: ") + behavior.open)
-          Text(L("Closed lid: ") + behavior.closed)
-          if m.onlyClosed { Text(L("macOS system thermal control does not use the Owlid curve")) }
+          Text(L("Open and closed lid: ") + behavior.open)
         }.font(.caption).foregroundStyle(Color.softInk)
           .frame(width:CompactView.cardContentWidth,alignment:.leading)
           .fixedSize(horizontal:false,vertical:true)
-          .padding(.horizontal,15).padding(.bottom,6)
+          .padding(.horizontal,15).padding(.bottom,10)
       }
       if !m.stateText.isEmpty {
         Text(m.stateText).font(compact ? .caption:.body).foregroundStyle(Color.softInk)
@@ -455,13 +446,7 @@ struct FanControls: View {
   }
   private func curveBehavior(_ behavior:(open:String,closed:String))->some View {
     VStack(alignment:.trailing,spacing:2) {
-      HStack(spacing:6) {
-        Text(L("Use the curve with the lid closed"))
-        Flip(L("Use the curve when closed and macOS system thermal control when open"),m.onlyClosed){_ in m.app.toggleClosed()}
-      }
-      Text(L("Open lid: ") + behavior.open).font(.caption).foregroundStyle(Color.softInk)
-      Text(L("Closed lid: ") + behavior.closed).font(.caption).foregroundStyle(Color.softInk)
-      if m.onlyClosed { Text(L("macOS system thermal control does not use the Owlid curve")).font(.caption).foregroundStyle(Color.softInk) }
+      Text(L("Open and closed lid: ") + behavior.open).font(.caption).foregroundStyle(Color.softInk)
     }
     .fixedSize(horizontal:false,vertical:true)
     .frame(maxWidth:.infinity,alignment:.trailing)
@@ -524,7 +509,7 @@ struct FanPanel:View{
              }
              Circle().fill(Color.warm).frame(width:8,height:8)
              let applied=m.dirty ? nil : m.appliedTargets.values.max()
-             let label=applied == nil ? L("Preview only") : (m.heatProtection ? L("Thermal protection · Full speed") : L("Target"))
+             let label=applied == nil ? L("Preview only") : (m.heatProtection ? L("Emergency thermal protection · Full speed") : L("Target"))
              Text(label+"  "+u.text(t)+"  →  "+String(Int(applied ?? curveToRPM(v,t).rounded()))+" RPM").fontWeight(.medium)
            }
          }.monospacedDigit()
@@ -537,7 +522,7 @@ struct FanPanel:View{
            TextField("TargetSpeed",text:$d.rpm).onSubmit{m.flush()}.frame(width:87).textFieldStyle(.roundedBorder);Text(L("RPM"))
          }
          if m.heatProtection {
-           Label(L("Thermal protection is active. Each fan has been requested to run at its maximum speed."),systemImage:"thermometer.high")
+           Label(L("Emergency thermal protection is active. Each fan has been requested to run at its maximum speed."),systemImage:"thermometer.high")
          } else {
            Text(L("Fixed speed does not rise with temperature. Existing nodes are kept when you switch back to a temperature curve."))
              .font(.callout).foregroundStyle(Color.softInk).padding(.horizontal,16).padding(.bottom,14)

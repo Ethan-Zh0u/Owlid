@@ -127,7 +127,6 @@ final class EditorModel: ObservableObject {
   @Published var glassIssue:String?
   @Published var busy=false
   @Published var enabled=false
-  @Published var onlyClosed=false
   @Published var controlSensor="cpu"
   @Published var login=false
   @Published var dockIcon=true
@@ -240,10 +239,9 @@ final class EditorModel: ObservableObject {
     heatProtection=c.heatProtection
     lid=app.lidValue;busy=app.busy;dim=app.backlight.enabled;dimIssue=app.backlight.issue
     glass=app.glass.enabled;glassIssue=app.glass.issue
-    login=app.loginItem.state == .on
+    login=app.launchAtLogin
     dockIcon=app.showsDockIcon
     enabled=c.enabled
-    onlyClosed=c.onlyClosed
     controlSensor=c.sensorKeys.first ?? "cpu"
     fanNotice=""
     if c.conflict {
@@ -256,7 +254,7 @@ final class EditorModel: ObservableObject {
       stateText=t("The last hand-back did not complete. Owlid will keep retrying. Leave the app running.")
     } else if c.enabled {
       fanMode = .custom
-      stateText=c.statusIssue ?? (c.waiting ? t("System control while open, preset control after closing") : "")
+      stateText=c.statusIssue ?? ""
     } else if c.verifiedAuto {
       fanMode = .system
       stateText=c.statusIssue ?? ""

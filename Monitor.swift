@@ -160,16 +160,14 @@ enum BarDisplay: String, Codable, CaseIterable, Hashable {
 }
 
 /// Explain both lid states in the same order everywhere in the UI.
-/// `enabled` describes whether Owlid is currently applying the selected curve.
-func fanControlBehavior(enabled:Bool, onlyClosed:Bool, preset:String) -> (open:String, closed:String) {
+/// Custom control applies to both states while it is enabled.
+func fanControlBehavior(enabled:Bool, preset:String) -> (open:String, closed:String) {
   let curveKey = "\(presetLabel(preset)) curve control"
   let curve = L(curveKey)
   if enabled {
-    return onlyClosed ? (L("macOS system thermal control"), curve) : (curve, curve)
+    return (curve, curve)
   }
-  return onlyClosed
-    ? (L("macOS system thermal control"), L("Enable custom control to use ") + curve)
-    : (L("macOS system thermal control"), L("Enable custom control to use ") + curve)
+  return (L("macOS system thermal control"), L("Enable custom control to use ") + curve)
 }
 
 enum Scale:String, Codable, CaseIterable {
